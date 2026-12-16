@@ -65,6 +65,13 @@ public final class Main extends Activity {
   web.loadUrl(HOME);
  }
  private final class Store {
+  @JavascriptInterface public void releases(){
+   runOnUiThread(()->{
+    Uri page=Uri.parse("https://github.com/Adondon2026/tripbook-android/releases/latest");
+    try{startActivity(new Intent(Intent.ACTION_VIEW,page));}
+    catch(ActivityNotFoundException e){notifyUser("请在浏览器打开 GitHub 发布页");}
+   });
+  }
   @JavascriptInterface public String read(){return getSharedPreferences("book",0).getString("data","");}
   @JavascriptInterface public boolean save(String data){
    if(data.length()>18000000)return false;

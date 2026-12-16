@@ -240,9 +240,11 @@ function restore(){pick(true,async f=>{
 })}
 const actions={
  close:()=>dlg.close(),opening,backup,restore,
+ releases:()=>native.releases(),
  tab:i=>{filter=tripID='';tab=+i;draw();window.scrollTo(0,0)},
  settings:()=>show('设置与备份',btn('opening','设置初始经费','soft')+btn('backup','导出完整备份','primary')+btn('restore','从备份恢复','soft')+
- '<p>试用版 0.1 · '+(native?'保存在这台手机':'只保存在当前浏览器')+'，不自动同步到差旅簿。备份包含凭证明文，请妥善保管，卸载或清除数据前先导出。安卓试用版附件和记录合计建议控制在 12 MB 内。</p><details><summary>使用提示</summary><p>输入「打车 36 元 个人垫付」，确认金额、付款人和报销进度。每笔可附一张图或 PDF。收回报销款时把原支出改为已收回。点击记录可更正。</p></details>'),
+ (native?btn('releases','查看最新版本 · GitHub '+ico('next'),'soft'):'')+
+ '<p>当前版本 v__VERSION__ · '+(native?'保存在这台手机':'只保存在当前浏览器')+'，不自动同步到差旅簿。备份包含凭证明文，请妥善保管，卸载或清除数据前先导出。安卓试用版附件和记录合计建议控制在 12 MB 内。</p><details><summary>使用提示</summary><p>输入「打车 36 元 个人垫付」，确认金额、付款人和报销进度。每笔可附一张图或 PDF。收回报销款时把原支出改为已收回。点击记录可更正。</p></details>'),
  tripEdit:i=>tripEdit(book.trips.find(t=>t.id===i)),trip:i=>{tripID=i||'';draw()},tripAdd:()=>entry(),details:()=>entry(),attach:()=>entry(null,true),
  item:i=>entry(book.items.find(x=>x.id===i)),filter:f=>{filter=f||'';draw()},
  undo:()=>{if(undo){save(undo);undo=null;filter=tripID='';draw();notice('已撤销')}},

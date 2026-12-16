@@ -1,37 +1,66 @@
-"""Build a standalone Android demo using the installed Android SDK and JDK."""
+"""Build the offline Android client on Windows or a GitHub-hosted Linux runner."""
 from pathlib import Path
-import contextlib,os,subprocess,tempfile,zipfile,shutil,base64
-here=Path(__file__).resolve().parent
-sdk=Path(os.environ.get("ANDROID_HOME",Path(os.environ["LOCALAPPDATA"])/"Android/Sdk"))
-tools=sdk/"build-tools/35.0.0"
-jar=sdk/"platforms/android-36.1/android.jar"
-output=here/"dist"
+import base64, contextlib, hashlib, os, re, shutil, subprocess, sys, tempfile, zipfile
+
+here = Path(__file__).resolve().parent
+env = os.environ
+cloud = env.get("GITHUB_ACTIONS") == "true"
+sdk = Path(env.get("ANDROID_HOME") or Path.home() / "AppData/Local/Android/Sdk")
+tools = sdk / "build-tools/35.0.0"
+jar = sdk / "platforms" / ("android-35" if cloud else env.get("TRIPBOOK_PLATFORM", "android-36.1")) / "android.jar"
+ext = ".exe" if os.name == "nt" else ""
+cert = "195deb5db117ef658401d352b1a0cc1f337abe118b85f13793c44abe4c53b915"
+output = here / "dist"
 output.mkdir(exist_ok=True)
-html=(here/"index.html").read_text(encoding="utf8")
-for name in ("style.css","app.js"):
-    html=html.replace("<!--"+name+"-->",(here/name).read_text(encoding="utf8"))
-html=html.replace("TRAIN_ART",base64.b64encode((here/"rail.svg").read_bytes()).decode())
-(output/"index.html").write_text(html,encoding="utf8")
-if "--preview" in __import__('sys').argv:quit()
-key=Path.home()/".android/tripbook-demo.jks"
-key.parent.mkdir(exist_ok=True)
-def run(*args):
-    subprocess.run(list(map(str,args)),check=True)
-if not key.exists():
-    run("keytool","-genkeypair","-keystore",key,"-storepass","android","-keypass","android","-alias","demo","-dname","CN=Tripbook Demo","-keyalg","RSA","-keysize","2048","-validity","7300")
+manifest = (here / "AndroidManifest.xml").read_text(encoding="utf8")
+if cloud:
+    run_number = int(env["GITHUB_RUN_NUMBER"])
+    manifest = re.sub(r'android:versionCode="\d+"', f'android:versionCode="{1+run_number}"', manifest)
+    manifest = re.sub(r'android:versionName="[^"]+"', f'android:versionName="0.1.{run_number}"', manifest)
+version = re.search(r'android:versionName="([^"]+)"', manifest)[1]
+html = (here / "index.html").read_text(encoding="utf8")
+for name in ("style.css", "app.js"):
+    html = html.replace("<!--"+name+"-->", (here/name).read_text(encoding="utf8"))
+html = html.replace("TRAIN_ART", base64.b64encode((here/"rail.svg").read_bytes()).decode())
+html = html.replace("__VERSION__", version)
+(output / "index.html").write_text(html, encoding="utf8")
+if "--preview" in sys.argv:
+    sys.exit()
+
+def run(*args, **kwargs):
+    subprocess.run(list(map(str,args)), check=True, **kwargs)
+
+# Never generate a replacement signing key. An unrelated key would break upgrades.
+secret = env.pop("TRIPBOOK_SIGNING_KEY", None)
+password = env.pop("TRIPBOOK_SIGNING_PASSWORD", None)
+if cloud and not (secret and password):
+    sys.exit("Missing release signing secrets")
 with tempfile.TemporaryDirectory(prefix="tripbook-") as d, contextlib.chdir(d):
-    shutil.copytree(here/"res","res")
-    shutil.copyfile(here/"AndroidManifest.xml","AndroidManifest.xml")
+    shutil.copytree(here / "res", "res")
+    Path("AndroidManifest.xml").write_text(manifest, encoding="utf8")
     Path("assets").mkdir()
-    shutil.copyfile(output/"index.html","assets/index.html")
-    run(tools/"aapt2.exe","compile","--dir","res","-o","res.zip")
-    run(tools/"aapt2.exe","link","-I",jar,"--manifest","AndroidManifest.xml","-A","assets","-o","base.apk","res.zip")
-    run("javac","--release","8","-encoding","UTF-8","-classpath",jar,"-d","classes",here/"Main.java")
-    run("java","-cp",tools/"lib/d8.jar","com.android.tools.r8.D8","--min-api","26","--lib",jar,*Path("classes").rglob("*.class"))
-    with zipfile.ZipFile("base.apk","a",compression=zipfile.ZIP_DEFLATED) as z:z.write("classes.dex")
-    run(tools/"zipalign.exe","-f","4","base.apk","aligned.apk")
-    signer=["java","-jar",tools/"lib/apksigner.jar"]
-    run(*signer,"sign","--ks",key,"--ks-pass","pass:android","--v4-signing-enabled","false","--out","demo.apk","aligned.apk")
-    run(*signer,"verify","--verbose","demo.apk")
-    shutil.copyfile("demo.apk",output/"差旅记账本.apk")
-    os.chdir(here)
+    shutil.copyfile(output / "index.html", "assets/index.html")
+    run(tools/f"aapt2{ext}", "compile", "--dir", "res", "-o", "res.zip")
+    run(tools/f"aapt2{ext}", "link", "-I", jar, "--manifest", "AndroidManifest.xml", "-A", "assets", "-o", "base.apk", "res.zip")
+    run("javac", "--release", "8", "-encoding", "UTF-8", "-classpath", jar, "-d", "classes", here/"Main.java")
+    run("java", "-cp", tools/"lib/d8.jar", "com.android.tools.r8.D8", "--min-api", "26", "--lib", jar, *sorted(Path("classes").rglob("*.class")))
+    with zipfile.ZipFile("base.apk","a",compression=zipfile.ZIP_DEFLATED) as z:
+        z.write("classes.dex")
+    run(tools/f"zipalign{ext}", "-f", "4", "base.apk", "aligned.apk")
+    key = Path.home()/".android/tripbook-demo.jks"
+    if cloud:
+        key = Path("signing.p12")
+        key.write_bytes(base64.b64decode(secret, validate=True))
+        key.chmod(0o600)
+    signer = ["java", "-jar", str(tools/"lib/apksigner.jar")]
+    run(*signer, "sign", "--ks", key, "--ks-pass", "env:KEY_PASS", "--v4-signing-enabled", "false", "--out", "signed.apk", "aligned.apk",
+        env={**env,"KEY_PASS":password if cloud else "android"})
+    details = subprocess.check_output([*signer,"verify","--print-certs","signed.apk"], encoding="utf8", errors="replace")
+    if "certificate SHA-256 digest: " + cert not in details:
+        sys.exit("Wrong Android signing certificate")
+    apk = output / (f"tripbook-v{version}.apk" if cloud else "差旅记账本.apk")
+    shutil.copyfile("signed.apk",apk)
+    digest = hashlib.sha256(apk.read_bytes()).hexdigest()
+    print(apk.name, digest)
+    if cloud:
+        (output/"SHA256SUMS").write_text(f"{digest}  {apk.name}\n",encoding="ascii")
