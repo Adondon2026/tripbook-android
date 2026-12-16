@@ -42,6 +42,10 @@ public final class Shares extends ContentProvider {
  @Override public boolean onCreate(){return true;}
  private File resolve(Uri uri){
   String name=uri.getLastPathSegment();
+  if(Updates.CACHE_NAME.equals(name)&&AUTH.equals(uri.getAuthority())&&uri.getPathSegments().size()==1){
+   File apk=new File(getContext().getCacheDir(),name);
+   return apk.isFile()?apk:null;
+  }
   if(!AUTH.equals(uri.getAuthority())||uri.getPathSegments().size()!=1||name==null||!name.matches("Tripbook-(full|changes)-[a-f0-9-]{36}\\.json"))return null;
   File f=new File(folder(getContext()),name);
   return f.isFile()&&System.currentTimeMillis()-f.lastModified()<=TTL?f:null;
@@ -51,7 +55,7 @@ public final class Shares extends ContentProvider {
   if(!"r".equals(mode)||f==null)throw new FileNotFoundException();
   return ParcelFileDescriptor.open(f,ParcelFileDescriptor.MODE_READ_ONLY);
  }
- @Override public String getType(Uri uri){return resolve(uri)!=null?"application/octet-stream":null;}
+ @Override public String getType(Uri uri){return resolve(uri)==null?null:Updates.CACHE_NAME.equals(uri.getLastPathSegment())?Updates.APK:"application/octet-stream";}
  @Override public Cursor query(Uri uri,String[] columns,String where,String[] args,String order){
   File f=resolve(uri);if(f==null)return null;
   if(columns==null)columns=new String[]{OpenableColumns.DISPLAY_NAME,OpenableColumns.SIZE};

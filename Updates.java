@@ -1,134 +1,187 @@
 package cn.tripbook.pocket;
-import android.app.*;
+import android.app.AlertDialog;
 import android.content.*;
-import android.security.keystore.*;
-import android.text.InputType;
-import android.util.Base64;
-import android.widget.*;
-import android.view.WindowManager;
+import android.content.pm.*;
+import android.net.Uri;
+import android.provider.Settings;
 import java.io.*;
 import java.net.*;
-import java.security.KeyStore;
-import javax.crypto.*;
-import javax.crypto.spec.GCMParameterSpec;
+import java.security.*;
+import java.util.Arrays;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.regex.*;
 import javax.net.ssl.HttpsURLConnection;
 import org.json.JSONObject;
-import org.json.JSONArray;
-import java.util.concurrent.atomic.AtomicBoolean;
 
-/** Credentials stay in the native layer. Only status text reaches the local WebView. */
+/** Public GitHub Release client. Never sends a token, device ID, or ledger data. */
 final class Updates {
  static final String REPO="Adondon2026/tripbook-android";
- private static final String ALIAS="tripbook.update.v1";
+ static final String SITE="https://github.com/"+REPO+"/releases/";
+ static final String APK="application/vnd.android.package-archive";
+ static final String CACHE_NAME="tripbook-update.apk";
+ private static final Pattern SUM=Pattern.compile("([0-9a-f]{64})\\s+tripbook-(v[0-9]{1,6}\\.[0-9]{1,6}\\.[0-9]{1,8})\\.apk");
+ private static final long SIX_HOURS=21600000L;
  private final Main activity;
  private final SharedPreferences prefs;
  private final AtomicBoolean busy=new AtomicBoolean();
+ private final File cached;
+ private final PackageInfo self;
  private volatile String message;
- private final String version;
+ private boolean waitingForPermission;
+
  Updates(Main m){
   activity=m;
-  prefs=m.getSharedPreferences("updates",0);
-  String v="";
-  try{v=m.getPackageManager().getPackageInfo(m.getPackageName(),0).versionName;}catch(Exception ignored){}
-  version=v;
-  if(!newer(prefs.getString("latest","")))prefs.edit().remove("latest").apply();
+  // Remove any encrypted credential left behind by the pre-public client.
+  SharedPreferences old=m.getSharedPreferences("updates",0);
+  if(!old.getAll().isEmpty())old.edit().clear().apply();
+  prefs=m.getSharedPreferences("public_release",0);
+  cached=new File(m.getCacheDir(),CACHE_NAME);
+  try{self=m.getPackageManager().getPackageInfo(m.getPackageName(),PackageManager.GET_SIGNATURES);}
+  catch(PackageManager.NameNotFoundException e){throw new IllegalStateException(e);}
+  if(!self.versionName.equals(prefs.getString("current",""))){
+   cached.delete();
+   prefs.edit().remove("ready").remove("checked").remove("lastAttempt").remove("status")
+    .putString("current",self.versionName).apply();
+  }
  }
- boolean newer(String tag){
-  if(!tag.matches("v[0-9]{1,6}\\.[0-9]{1,6}\\.[0-9]{1,8}")||version.isEmpty())return false;
-  String[] a=tag.substring(1).split("\\."),b=version.split("\\.");
+ static boolean newer(String tag,String installed){
+  String[] a=tag.substring(1).split("\\."),b=installed.split("\\.");
+  if(a.length!=3||b.length!=3)return false;
   for(int i=0;i<3;i++){int diff=Integer.parseInt(a[i])-Integer.parseInt(b[i]);if(diff!=0)return diff>0;}
   return false;
  }
- private SecretKey deviceKey() throws Exception {
-  KeyStore store=KeyStore.getInstance("AndroidKeyStore");store.load(null);
-  if(store.containsAlias(ALIAS))return (SecretKey)store.getKey(ALIAS,null);
-  KeyGenerator gen=KeyGenerator.getInstance("AES","AndroidKeyStore");
-  gen.init(new KeyGenParameterSpec.Builder(ALIAS,KeyProperties.PURPOSE_ENCRYPT|KeyProperties.PURPOSE_DECRYPT)
-    .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build());
-  return gen.generateKey();
+ static String[] parseManifest(String text)throws IOException{
+  Matcher m=SUM.matcher(text.trim());
+  if(!m.matches())throw new IOException("Invalid release manifest");
+  return new String[]{m.group(1),m.group(2)};
  }
- private String seal(String token) throws Exception{
-  Cipher cipher=Cipher.getInstance("AES/GCM/NoPadding");
-  cipher.init(Cipher.ENCRYPT_MODE,deviceKey());
-  return Base64.encodeToString(cipher.getIV(),Base64.NO_WRAP)+":"+Base64.encodeToString(cipher.doFinal(token.getBytes("UTF-8")),Base64.NO_WRAP);
- }
- private String open(String value)throws Exception{
-  String[] pair=value.split(":");
-  Cipher cipher=Cipher.getInstance("AES/GCM/NoPadding");
-  cipher.init(Cipher.DECRYPT_MODE,deviceKey(),new GCMParameterSpec(128,Base64.decode(pair[0],Base64.NO_WRAP)));
-  return new String(cipher.doFinal(Base64.decode(pair[1],Base64.NO_WRAP)),"UTF-8");
- }
+ private boolean enabled(){return prefs.getBoolean("auto",true);}
+ private String available(){return cached.isFile()?prefs.getString("ready",""):"";}
  String status(){
-  JSONObject j=new JSONObject();
-  String label=message;
-  if(label==null)label=!prefs.contains("key")?"私有仓库需要一次只读授权，点击设置开启。":prefs.getString("status","已开启 · 使用时每 6 小时检查");
-  try{j.put("message",label);j.put("latest",prefs.getString("latest",""));}catch(Exception ignored){}
-  return j.toString();
+  JSONObject obj=new JSONObject();
+  try{
+   obj.put("auto",enabled()).put("latest",available()).put("busy",busy.get())
+    .put("message",message==null?prefs.getString("status","尚未检查"):message);
+  }catch(Exception ignored){}
+  return obj.toString();
  }
  void configure(){
-  EditText field=new EditText(activity);
-  field.setHint("github_pat_…");
-  field.setSingleLine(true);
-  field.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);
-  field.setImportantForAutofill(android.view.View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
-  field.setSaveEnabled(false);
-  AlertDialog dialog=new AlertDialog.Builder(activity).setTitle("自动检查更新")
-   .setMessage("为 GitHub 私有仓库创建细粒度令牌。仅选 tripbook-android，Contents 只读。令牌加密保存在这台手机，用于打开应用时检查版本，最多每 6 小时一次。")
-   .setView(field).setNegativeButton("取消",null)
-   .setNeutralButton(prefs.contains("key")?"关闭并清除":"创建令牌",(d,i)->{
-    if(prefs.contains("key")){prefs.edit().clear().apply();message=null;activity.updateUI();}
-    else activity.openPage("https://github.com/settings/personal-access-tokens/new?name=Tripbook%20Updates&contents=read");
-   })
-   .setPositiveButton("启用",null).create();
-  dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
-  dialog.show();
-  dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
-   String token=field.getText().toString().trim();
-   if(!token.matches("github_pat_[a-zA-Z0-9_]{20,250}")){field.setError("请使用细粒度只读令牌");return;}
+  boolean next=!enabled();
+  prefs.edit().putBoolean("auto",next).apply();
+  activity.updateUI();
+  if(next)check(true);
+ }
+ private static void fetch(String path,OutputStream out,int limit)throws IOException{
+  URL url=new URL(SITE+path);
+  for(int i=0;i<6;i++){
+   String host=url.getHost();
+   if(!url.getProtocol().equals("https")||!(host.equals("github.com")||host.endsWith(".githubusercontent.com")))throw new IOException("Unexpected host");
+   HttpsURLConnection c=(HttpsURLConnection)url.openConnection();
+   c.setInstanceFollowRedirects(false);c.setUseCaches(false);
+   c.setConnectTimeout(10000);c.setReadTimeout(15000);
+   c.setRequestProperty("User-Agent","Tripbook-Android");
    try{
-    prefs.edit().clear().putString("key",seal(token)).apply();
-    field.setText("");dialog.dismiss();check(true);
-   }catch(Exception e){activity.notifyUser("无法安全保存授权，请检查手机密钥设置");}
-  });
+    int status=c.getResponseCode();
+    if(status>=300&&status<400){
+     String location=c.getHeaderField("Location");
+     if(location==null)throw new IOException();
+     url=new URL(url,location);continue;
+    }
+    if(status!=200)throw new IOException("Release unavailable");
+    try(InputStream stream=c.getInputStream()){
+     byte[] buffer=new byte[8192];int n,count=0;
+     while((n=stream.read(buffer))!=-1){
+      count+=n;if(count>limit)throw new IOException("Oversize");
+      out.write(buffer,0,n);
+     }
+    }
+    return;
+   }finally{c.disconnect();}
+  }
+  throw new IOException("Too many redirects");
+ }
+ private void verify(File f,String hash,String tag)throws Exception{
+  MessageDigest digest=MessageDigest.getInstance("SHA-256");
+  try(InputStream in=new FileInputStream(f)){
+   byte[] b=new byte[8192];int n;
+   while((n=in.read(b))!=-1)digest.update(b,0,n);
+  }
+  StringBuilder actual=new StringBuilder();
+  for(byte b:digest.digest())actual.append(Integer.toHexString((b&255)+256).substring(1));
+  if(!actual.toString().equals(hash))throw new SecurityException();
+  PackageInfo next=activity.getPackageManager().getPackageArchiveInfo(f.getPath(),PackageManager.GET_SIGNATURES);
+  if(next==null||!self.packageName.equals(next.packageName)||!tag.equals("v"+next.versionName)
+    ||next.versionCode<=self.versionCode||self.signatures==null||self.signatures.length==0
+    ||!Arrays.equals(self.signatures,next.signatures))throw new SecurityException();
+ }
+ void resume(){
+  if(waitingForPermission){
+   waitingForPermission=false;
+   if(activity.getPackageManager().canRequestPackageInstalls())install();
+   else activity.notifyUser("没有安装权限，仍可正常记账");
+  }else check(false);
  }
  void check(boolean manual){
-  String encrypted=prefs.getString("key","");
-  if(encrypted.isEmpty()){if(manual)configure();return;}
-  long now=System.currentTimeMillis(),elapsed=now-prefs.getLong("attempt",0);
-  if(!manual&&elapsed>=0&&elapsed<6*3600_000L)return;
+  long now=System.currentTimeMillis();
+  long since=now-prefs.getLong("checked",0),retry=now-prefs.getLong("lastAttempt",0);
+  if(!manual&&(!enabled()||(since>=0&&since<SIX_HOURS)||(retry>=0&&retry<900000L)))return;
   if(!busy.compareAndSet(false,true))return;
-  prefs.edit().putLong("attempt",now).apply();
-  message="正在检查版本…";activity.updateUI();
+  prefs.edit().putLong("lastAttempt",now).apply();
+  message="正在检查更新…";activity.updateUI();
   new Thread(()->{
-   HttpsURLConnection c=null;
-   String result="网络不可用，请稍后重试。";
-   String latest=null;
+   File part=new File(activity.getCacheDir(),"new-version.apk");
+   String result;
    try{
-    c=(HttpsURLConnection)new URL("https://api.github.com/repos/"+REPO+"/releases/latest").openConnection();
-    c.setInstanceFollowRedirects(false);c.setUseCaches(false);c.setConnectTimeout(8000);c.setReadTimeout(8000);
-    c.setRequestProperty("Authorization","Bearer "+open(encrypted));
-    c.setRequestProperty("User-Agent","Tripbook-Android");
-    int code=c.getResponseCode();
-    if(code==200){
-     ByteArrayOutputStream bytes=new ByteArrayOutputStream();
-     try(InputStream input=c.getInputStream()){
-      byte[] buf=new byte[4096];int n;
-      while((n=input.read(buf))!=-1){if(bytes.size()+n>1024*1024)throw new IOException();bytes.write(buf,0,n);}
+    ByteArrayOutputStream buf=new ByteArrayOutputStream();
+    fetch("latest/download/SHA256SUMS",buf,4096);
+    String[] data=parseManifest(buf.toString("UTF-8"));
+    String hash=data[0],tag=data[1];
+    if(newer(tag,self.versionName)){
+     message="正在下载 "+tag+"…";activity.updateUI();
+     if(!tag.equals(available())||!hash.equals(prefs.getString("hash",""))){
+      try(OutputStream out=new FileOutputStream(part)){
+       fetch("download/"+tag+"/tripbook-"+tag+".apk",out,16*1024*1024);
+      }
+      verify(part,hash,tag);
+      if(!part.renameTo(cached))throw new IOException();
+      prefs.edit().putString("ready",tag).putString("hash",hash).apply();
      }
-     JSONObject release=new JSONObject(bytes.toString("UTF-8"));
-     String tag=release.getString("tag_name");JSONArray assets=release.getJSONArray("assets");
-     boolean apk=false;
-     for(int i=0;i<assets.length();i++)if(assets.getJSONObject(i).getString("name").equals("tripbook-"+tag+".apk"))apk=true;
-     if(!apk)result="发布包尚未就绪，请稍后重试。";
-     else {latest=newer(tag)?tag:"";result=latest.isEmpty()?"已是最新版本 · 自动检查已开启":"发现新版本 "+tag;}
-    }else if(code==401||code==403||code==404)result="请检查令牌有效期和仓库只读权限。";
-   }catch(Exception ignored){}
-   finally{if(c!=null)c.disconnect();busy.set(false);}
-   if(!encrypted.equals(prefs.getString("key","")))return;
-   SharedPreferences.Editor e=prefs.edit().putString("status",result);
-   if(latest!=null)e.putString("latest",latest);
-   e.apply();message=result;activity.updateUI();
-   if(manual||latest!=null&&!latest.isEmpty())activity.notifyUser(result);
+     result=tag+" 已下载并验证";
+    }else{
+     prefs.edit().remove("ready").apply();cached.delete();
+     result="已是最新版本";
+    }
+    prefs.edit().putLong("checked",System.currentTimeMillis()).apply();
+   }catch(SecurityException e){result="安装包校验失败，已阻止安装";}
+   catch(Exception e){result="暂时无法获取更新，稍后会重试";}
+   finally{part.delete();}
+   prefs.edit().putString("status",result).apply();
+   message=null;busy.set(false);activity.updateUI();
+   if(manual)activity.notifyUser(result);
   }).start();
+ }
+ void install(){
+  if(busy.get())return;
+  if(available().isEmpty()){check(true);return;}
+  if(!activity.getPackageManager().canRequestPackageInstalls()){
+   new AlertDialog.Builder(activity).setTitle("允许安装差旅记账本更新")
+    .setMessage("在安卓设置中允许此来源安装应用，返回后由系统请你确认更新。")
+    .setNegativeButton("稍后",null).setPositiveButton("去设置",(d,i)->{
+     try{
+      waitingForPermission=true;
+      activity.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+self.packageName)));
+     }catch(Exception e){waitingForPermission=false;activity.openPage(SITE+"latest");}
+    }).show();
+   return;
+  }
+  try{verify(cached,prefs.getString("hash",""),available());}
+  catch(Exception e){
+   prefs.edit().remove("ready").remove("checked").remove("lastAttempt").putString("status","请重新检查更新").apply();
+   cached.delete();activity.updateUI();activity.notifyUser("安装包校验失败，请重新下载");return;
+  }
+  Uri uri=Uri.parse("content://"+Shares.AUTH+"/"+CACHE_NAME);
+  Intent intent=new Intent(Intent.ACTION_VIEW).setDataAndType(uri,APK).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+  try{activity.startActivity(intent);}
+  catch(ActivityNotFoundException|SecurityException e){activity.openPage(SITE+"latest");}
  }
 }

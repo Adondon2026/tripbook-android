@@ -29,14 +29,30 @@ function showUpdate(){
  if(!icon||!native?.updateStatus)return
  const status=JSON.parse(native.updateStatus())
  icon.classList.toggle('update',!!status.latest)
- if(status.latest)icon.setAttribute('aria-label','有新版 '+status.latest+'，打开设置')
+ icon.setAttribute('aria-label',status.latest?'有新版 '+status.latest+'，打开设置':'设置与备份')
+ const banner=$('#updateNotice')
+ if(banner){
+  banner.hidden=!status.latest||status.busy
+  banner.textContent=status.latest?'更新 '+status.latest:''
+ }
  const label=$('#updateStatus')
- if(label)label.textContent=status.latest?'发现新版本 '+status.latest:status.message
+ if(label){
+  label.textContent=status.message
+  const toggle=$('[data-op=configure]')
+  toggle.textContent=status.auto?'已开启':'已关闭'
+  toggle.setAttribute('role','switch')
+  toggle.setAttribute('aria-label','自动检查更新')
+  toggle.setAttribute('aria-checked',String(status.auto))
+  const main=$('#updateMain')
+  main.disabled=status.busy
+  main.textContent=status.busy?'正在同步…':status.latest?'安装 '+status.latest:'立即检查'
+  main.dataset.op=status.latest?'install':'checkUpdate'
+ }
 }
 function settings(){
  show('设置与备份',btn('shareMenu','导出与分享','primary')+btn('opening','设置初始经费','soft')+
  btn('restore','从完整备份恢复','soft')+
- (native?`<div class="row between"><b>自动检查更新</b>${btn('configure','设置')}</div><p id="updateStatus"></p><div class="grid">${btn('checkUpdate','立即检查','soft')}${btn('releases','打开发布页','soft')}</div>`:'')+
+ (native?`<div><div class="row between"><b>自动检查更新</b>${btn('configure','已开启')}</div><p id="updateStatus" role="status"></p></div><div class="grid"><button type="button" class="primary" data-op="checkUpdate" id="updateMain">立即检查</button>${btn('releases','打开发布页','soft')}</div>`:'')+
  '<p>当前版本 v__VERSION__ · 账本只保存在本机，卸载或清除数据前请先导出完整备份。</p><details><summary>使用提示</summary><p>用输入法说「苏州调研打车27块6」。可直接修改金额和行程。点记录补票、改报销进度。每笔可附 4 MB 以内图片或 PDF，安卓试用版建议附件和记录总计不超过 12 MB。</p></details>')
  showUpdate()
 }
@@ -93,6 +109,14 @@ const sharingActions={
   if(!staged||staged.book!==book)throw Error('记录已更新，请重新导出。')
   localStorage.setItem(exportKey,JSON.stringify(staged.now));staged=null
   dlg.close();notice('已记录导出范围，下次只发变更')
+ },
+ install:()=>{
+  if([...drafts.values()].some(d=>d.raw||d.file||Object.keys(d.edit).length)){
+   notice('请先保存或清空未完成的记账草稿')
+   if(dlg.open)dlg.close()
+   return
+  }
+  native.install()
  },
  checkUpdate:()=>native.checkUpdate(),configure:()=>native.configure()
 }

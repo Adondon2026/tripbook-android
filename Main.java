@@ -69,7 +69,7 @@ public final class Main extends Activity {
  }
  @Override public void onResume(){
   super.onResume();
-  if(updates!=null)updates.check(false);
+  if(updates!=null)updates.resume();
  }
  void openPage(String url){
   try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(url)));}
@@ -82,6 +82,7 @@ public final class Main extends Activity {
   @JavascriptInterface public void releases(){runOnUiThread(()->openPage("https://github.com/"+Updates.REPO+"/releases/latest"));}
   @JavascriptInterface public String updateStatus(){return updates.status();}
   @JavascriptInterface public void checkUpdate(){runOnUiThread(()->updates.check(true));}
+  @JavascriptInterface public void install(){runOnUiThread(()->updates.install());}
   @JavascriptInterface public void configure(){runOnUiThread(()->updates.configure());}
   @JavascriptInterface public String read(){return getSharedPreferences("book",0).getString("data","");}
   @JavascriptInterface public boolean save(String data){

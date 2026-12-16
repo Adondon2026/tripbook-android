@@ -8,43 +8,43 @@ function compose(){
  const scope=tripID||'global'
  if(!drafts.has(scope))drafts.set(scope,{raw:'',edit:{},file:null,more:false})
  const d=drafts.get(scope)
- const title=book.trips.find(t=>t.id===tripID)?.name
- const trips=[['','日常'],...book.trips.map(t=>[t.id,t.name+' · '+t.start])]
  dock.innerHTML=`<form id="quick">
  <div class="review-line" hidden>
  <div class="row between"><label class="price">¥<input name="value" aria-label="金额" inputmode="decimal" placeholder="金额" autocomplete="off"></label>
  <input name="name" aria-label="事项" maxlength="120" placeholder="事项" class="grow">
  ${btn('expand','更多','link')}</div>
- <div class="route-line">${tripID?'<span class="cut scope">'+h(title)+'</span>':select('行程','trip','',[['?','选择行程'],...trips])}${select('类别','cat','其他',cats)}${select('付款人','payer',payers[0],payers)}</div>
- <div id="moreFields" class="grid">${select('类型','type','支出',types)}${field('日期','day',day(),'date')}</div>
- <div class="row between extras">${select('报销','mode','待判断',modes)}<div id="fileLabel" class="grow"></div>${btn('clearDraft','清空','link')}</div>
+ ${fields({trip:'',type:'支出',mode:'待判断',payer:payers[0],cat:'其他',day:day()},!!tripID)}
+ <div class="extras" id="fileLabel"></div>
  <div class="problem" role="status"></div></div>
- <div class="composer"><input aria-label="记账内容" id="line" maxlength="120" enterkeyhint="done" autocomplete="off" placeholder="${tripID?'本行程，如打车 27块6':'如苏州打车 27块6'}" value="${h(d.raw)}">${btn('attach',ico('clip'),'link','添加凭证')}<button id="submitQuick" class="primary" aria-label="确认记账">记账</button></div></form>`
+ <div class="composer"><input aria-label="记账内容" id="line" maxlength="120" enterkeyhint="done" autocomplete="off" placeholder="${tripID?'本行程，如打车 27块6':'如苏州打车 27块6'}" value="${h(d.raw)}">${btn('clearDraft',ico('close'),'link clear-input','清空草稿')}${btn('attach',ico('clip'),'link','添加凭证')}<button id="submitQuick" class="primary" aria-label="确认记账">记账</button></div></form>`
  const form=$('#quick'),line=$('#line'),controls=form.elements
+ bindChoices(form,choices())
  let checkDuplicate='',composing=false,busy=false
  const get=k=>controls.namedItem(k)
  function refresh(){
   const parsed=parseLine(d.raw,book.trips,day(),tripID)
   const show=!!(d.raw||d.file||Object.keys(d.edit).length||d.more||d.forced)
   $('.review-line').hidden=!show
+  form.querySelector('.clear-input').hidden=!show
   if(!show)return
   if(parsed.ambiguous&&!tripID)parsed.trip='?'
   if(tripID)parsed.type='支出'
+  if(!tripID&&d.edit.trip&&!book.trips.some(t=>t.id===d.edit.trip))delete d.edit.trip
   for(const k of ['value','name','day','trip','cat','payer','type','mode']){
    if(!get(k))continue
    const v=d.edit[k]??parsed[k]
    if(get(k).value!==v)get(k).value=v
   }
-  const isSpend=get('type').value==='支出'
-  $('#moreFields').hidden=!d.more&&isSpend&&get('day').value===day()
-  get('type').closest('label').hidden=!!tripID
-  $('.route-line').hidden=!isSpend
-  get('mode').closest('label').hidden=!isSpend
+  const isSpend=!!tripID||get('type').value==='支出'
+  form.querySelector('.extra-fields').hidden=!d.more&&isSpend&&get('day').value===day()
+  form.querySelector('.spend-fields').hidden=!isSpend
+  form.syncChoices()
   $('[data-op=expand]').textContent=d.more?'收起':'更多'
   $('#fileLabel').innerHTML=d.file?btn('clearFile','<span class="cut">'+h(d.file.name)+'</span> ×','link wide'):''
   const problem=!get('value').value?(parsed.issue||'请填写金额'):!get('name').value.trim()?'补充事项即可记账':isSpend&&get('trip')&&['?',null].includes(get('trip').value)?'有多个可能的行程，请选一个或选择日常。':''
   $('.problem').textContent=busy?'正在读取凭证…':problem
  }
+ line.onfocus=()=>form.closePicker(false)
  line.oncompositionstart=()=>composing=true
  line.oncompositionend=()=>{composing=false;refresh()}
  form.oninput=e=>{
@@ -57,7 +57,7 @@ function compose(){
   refresh()
  }
  form.onchange=e=>{if(e.target!==line&&e.target.name){d.edit[e.target.name]=e.target.value;checkDuplicate='';refresh()}}
- actions.expand=()=>{d.more=!d.more;refresh()}
+ actions.expand=()=>{form.closePicker(false);d.more=!d.more;refresh()}
  actions.clearDraft=()=>{drafts.delete(scope);compose();$('#line').focus()}
  actions.clearFile=()=>{d.file=null;refresh()}
  actions.attach=()=>pick(false,async f=>{
@@ -66,10 +66,11 @@ function compose(){
  })
  form.onsubmit=e=>{
   e.preventDefault()
-  if(composing||busy)return
+  if(composing||busy||form.classList.contains('picking'))return
   d.forced=true;refresh()
   try{
    const item=Object.fromEntries(new FormData(form))
+   if(tripID)item.type='支出'
    item.value=amount(item.value);item.name=item.name.trim()
    if(!item.name)throw Error('请在上方补充事项。')
    if(!item.day)throw Error('请选择日期。')

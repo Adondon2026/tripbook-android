@@ -1,6 +1,7 @@
 'use strict'
 const $=s=>document.querySelector(s),dlg=$('dialog'),native=window.Pocket
 const paths={
+ tick:'M4 12l5 5L20 6',tiles:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
  home:'M4 4h16v16H4ZM8 2v4m8-4v4M8 11h8m-8 4h5',
  case:'M3 7h18v13H3zM9 7V4h6v3M3 12q9 5 18 0M12 13v3',
  chart:'M4 19v-7m8 7V5m8 14V9',
@@ -69,6 +70,8 @@ function commit(b,msg){
  draw();notice(msg,true)
 }
 function backPage(){
+ const form=dlg.open?dlg.querySelector('form'):$('#quick')
+ if(form?.closePicker?.())return true
  if(dlg.open)dlg.close()
  else if(filter||tripID){filter='';tripID='';draw()}
  else if(tab){tab=0;draw()}
@@ -107,7 +110,7 @@ function stats(){
  return head('经费明细',btn('opening','调整初始经费'))+'<div class="card">'+line('初始经费与拨入',s.fund)+line('经费净支出',s.paid)+line('其中不报销',total(x=>spend(x)&&!personal(x)&&x.mode==='不报销'))+line('其中待判断',total(x=>check(x)&&!personal(x)))+line('其中等报销回款',s.out)+'</div>'+head('累计消费 · 含个人垫付')+'<div class="card">'+cats.map(c=>line(c,total(x=>spend(x)&&x.cat===c))).join('')+'</div>'+head('其他收入')+'<div class="card">'+line('未计入经费',total(x=>x.type==='其他收入'))+'</div>'
 }
 function draw(){
- $('main').innerHTML=`<header><div class="row"><span class="mark">${ico('case')}</span><h1>差旅记账本</h1></div>${button('settings','settings','设置与备份')}</header>`+[home,trips,stats][tab]()
+ $('main').innerHTML=`<header><div class="row"><span class="mark">${ico('case')}</span><h1>差旅记账本</h1></div><div class="row"><button class="soft" data-op="install" id="updateNotice" hidden></button>${button('settings','settings','设置与备份')}</div></header>`+[home,trips,stats][tab]()
  $('nav').innerHTML=['账本','行程','统计'].map((label,i)=>`<button data-op="tab:${i}" ${tab===i?'aria-current="page"':''}>${ico(['home','case','chart'][i])}${label}</button>`).join('')
  compose()
  showUpdate()
@@ -127,11 +130,77 @@ function fail(err){if(dlg.open){$('.error').textContent=err.message;$('.error').
 function field(title,key,value='',type='text',extra=''){
  return `<label>${title}<input required name="${key}" value="${h(value)}" type="${type}" maxlength="120" ${extra}></label>`
 }
-function select(title,key,current,options){
- return `<label>${title}<select name="${key}">${options.map(o=>{
- const [v,l]=typeof o==='string'?[o,o]:o
- return `<option value="${h(v)}" ${current===v?'selected':''}>${h(l)}</option>`
- }).join('')}</select></label>`
+function choiceField(title,key,value,iconName){
+ return `<div class="choice-field"><input type="hidden" name="${key}" value="${h(value)}"><button class="choice-row" type="button" data-pick="${key}" aria-expanded="false">${ico(iconName)}<span>${title}</span><b></b>${ico('next')}</button></div>`
+}
+function bindChoices(form,options){
+ const panel=form.querySelector('.choices')
+ const controls=form.elements
+ let current=null
+ function sync(){
+  for(const row of form.querySelectorAll('[data-pick]')){
+   const key=row.dataset.pick,value=controls.namedItem(key).value
+   const match=options[key].find(o=>o[0]===value)
+   row.querySelector('b').textContent=match?.[1]||'选择行程'
+   row.classList.toggle('missing',!match)
+  }
+ }
+ function close(focus=true){
+  if(!current)return false
+  const was=current
+  current=null
+  form.classList.remove('picking')
+  panel.hidden=true;panel.innerHTML=''
+  was.setAttribute('aria-expanded','false')
+  if(focus)was.focus({preventScroll:true})
+  return true
+ }
+ function open(row){
+  const key=row.dataset.pick,control=controls.namedItem(key)
+  current=row
+  row.setAttribute('aria-expanded','true')
+  const list=options[key]
+  const title=row.querySelector('span').textContent
+  panel.innerHTML=`<div class="picker-header"><button type="button" aria-label="返回" class="picker-back">${ico('next')}</button><b>选择${title}</b></div>
+  <div class="pick-scroll" role="group" aria-label="${title}">${list.map(([v,name,sub],index)=>
+   `<button type="button" class="pick-item" data-index="${index}" aria-pressed="${control.value===v}"><span>${h(name)}${sub?`<small>${h(sub)}</small>`:''}</span>${control.value===v?ico('tick'):''}</button>`).join('')}</div>`
+  panel.hidden=false
+  form.classList.add('picking')
+  panel.querySelector('.picker-back').onclick=()=>close()
+  for(const b of panel.querySelectorAll('[data-index]'))b.onclick=()=>{
+   control.value=list[Number(b.dataset.index)][0]
+   close()
+   control.dispatchEvent(new Event('change',{bubbles:true}))
+   sync()
+  }
+  const active=panel.querySelector('[aria-pressed=true]')||panel.querySelector('[data-index]')
+  active.focus({preventScroll:true})
+  active.scrollIntoView({block:'nearest'})
+ }
+ for(const row of form.querySelectorAll('[data-pick]'))row.onclick=()=>open(row)
+ form.addEventListener('keydown',e=>{if(e.key==='Escape'&&close()){e.preventDefault();e.stopPropagation()}})
+ form.closePicker=close
+ form.syncChoices=sync
+ sync()
+}
+function choices(){
+ const plain=arr=>arr.map(v=>[v,v])
+ const trips=[...book.trips].sort((a,b)=>b.start.localeCompare(a.start))
+ return {cat:plain(cats),mode:plain(modes),type:plain(types),payer:plain(payers),
+ trip:[['','日常'],...trips.map(t=>[t.id,t.name,t.start+(t.start===t.end?'':' 至 '+t.end)])]}
+}
+function fields(x,fixed=false){
+ return `<div class="fields">
+ <div class="fields-body"><div class="spend-fields">
+ ${fixed?`<div class="choice-row locked">${ico('case')}<span>行程</span><b>${h(book.trips.find(t=>t.id===tripID)?.name)}</b></div>`:choiceField('行程','trip',x.trip,'case')}
+ ${choiceField('分类','cat',x.cat,'tiles')}
+ ${choiceField('付款人','payer',x.payer,'pay')}
+ ${choiceField('报销','mode',x.mode,'file')}
+ </div><div class="extra-fields">
+ ${fixed?'':choiceField('类型','type',x.type,'chart')}
+ ${field('日期','day',x.day,'date')}
+ </div></div>
+ <div class="choices" hidden></div></div>`
 }
 function amount(s,zero=false){
  if(!/^\d{1,8}(\.\d{1,2})?$/.test(s.trim())||(!zero&&Number(s)<=0))throw Error('请填写有效金额，最多两位小数。')
@@ -154,10 +223,7 @@ function entry(old){
  const x=old
  let file=x.file||null
  show('编辑记录',
- '<div class="grid">'+select('类型','type',x.type,types)+field('金额（元）','value',x.value/100,'text','inputmode="decimal"')+'</div>'+
- field('事项','name',x.name)+
- '<div id="spend" class="grid">'+select('谁先付的','payer',x.payer,payers)+select('报销进度','mode',x.mode,modes)+select('分类','cat',x.cat,cats)+select('关联行程','trip',x.trip,[['','日常'],...book.trips.map(t=>[t.id,t.name+' · '+t.start])])+'</div>'+
- field('日期','day',x.day,'date')+'<p id="impact" class="note"></p><div id="receipt"></div>'+btn('remove:'+x.id,'删除记录','link warn'),v=>{
+ '<div class="grid">'+field('事项','name',x.name)+field('金额（元）','value',x.value/100,'text','inputmode="decimal"')+'</div>'+fields(x)+'<p id="impact" class="note"></p><div id="receipt"></div>'+btn('remove:'+x.id,'删除记录','link warn'),v=>{
    const item={...v,id:x.id,value:amount(v.value),name:v.name.trim(),file}
    if(!item.name)throw Error('请填入事项。')
    if(item.type!=='支出')Object.assign(item,{mode:'不报销',payer:payers[0],trip:'',cat:'其他'})
@@ -169,9 +235,10 @@ function entry(old){
 
  },'保存修改')
  const form=$('dialog form')
+ bindChoices(form,choices())
  function impact(){
   const a=Object.fromEntries(new FormData(form))
-  $('#spend').style.display=spend(a)?'grid':'none'
+  form.querySelector('.spend-fields').hidden=!spend(a)
   $('#impact').textContent=!spend(a)?a.type==='经费拨入'?'计入经费。已报销回款请更新原支出，避免重复记账。':'收入单列，不计入经费。':personal(a)?'个人垫付，不扣经费。':a.mode==='已收回'?'已收回并回补经费，净支出为零。':'从经费扣除一次，补票时不重复扣款。'
  }
  function receipt(){
