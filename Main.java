@@ -12,6 +12,7 @@ import java.nio.charset.StandardCharsets;
 
 public final class Main extends Activity {
  private WebView web;
+ private Updates updates;
  private ValueCallback<Uri[]> files;
  private volatile String exporting;
  private static final String HOME="https://book.invalid/index.html";
@@ -62,16 +63,26 @@ public final class Main extends Activity {
    }
   });
   web.addJavascriptInterface(new Store(),"Pocket");
+  updates=new Updates(this);
+  Shares.clean(this);
   web.loadUrl(HOME);
  }
+ @Override public void onResume(){
+  super.onResume();
+  if(updates!=null)updates.check(false);
+ }
+ void openPage(String url){
+  try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(url)));}
+  catch(ActivityNotFoundException e){notifyUser("未找到可用浏览器");}
+ }
+ void updateUI(){runOnUiThread(()->{if(!isDestroyed())web.evaluateJavascript("window.showUpdate && showUpdate()",null);});}
+ void shareError(){runOnUiThread(()->web.evaluateJavascript("window.shareError && shareError('文件未能分享，请重试')",null));}
  private final class Store {
-  @JavascriptInterface public void releases(){
-   runOnUiThread(()->{
-    Uri page=Uri.parse("https://github.com/Adondon2026/tripbook-android/releases/latest");
-    try{startActivity(new Intent(Intent.ACTION_VIEW,page));}
-    catch(ActivityNotFoundException e){notifyUser("请在浏览器打开 GitHub 发布页");}
-   });
-  }
+  @JavascriptInterface public void share(String data,boolean full){Shares.send(Main.this,data,full);}
+  @JavascriptInterface public void releases(){runOnUiThread(()->openPage("https://github.com/"+Updates.REPO+"/releases/latest"));}
+  @JavascriptInterface public String updateStatus(){return updates.status();}
+  @JavascriptInterface public void checkUpdate(){runOnUiThread(()->updates.check(true));}
+  @JavascriptInterface public void configure(){runOnUiThread(()->updates.configure());}
   @JavascriptInterface public String read(){return getSharedPreferences("book",0).getString("data","");}
   @JavascriptInterface public boolean save(String data){
    if(data.length()>18000000)return false;
@@ -82,7 +93,7 @@ public final class Main extends Activity {
     if(exporting!=null)return;
     exporting=data;
     Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/json")
-     .putExtra(Intent.EXTRA_TITLE,"Tripbook-"+System.currentTimeMillis()+".json");
+     .putExtra(Intent.EXTRA_TITLE,(data.contains("\"format\":\"tripbook-changes-v1\"")?"Tripbook-changes-":"Tripbook-full-")+System.currentTimeMillis()+".json");
     try{startActivityForResult(i,2);}catch(ActivityNotFoundException e){exporting=null;notifyUser("无法打开保存窗口");}
    });
   }
@@ -94,13 +105,13 @@ public final class Main extends Activity {
   if(code==1&&files!=null){files.onReceiveValue(u!=null&&"content".equals(u.getScheme())?new Uri[]{u}:null);files=null;}
   if(code==2){
    String data=exporting;exporting=null;
-   if(u==null)return;
+   if(u==null){web.evaluateJavascript("saveCancelled()",null);return;}
    if(data==null){notifyUser("请重新导出");return;}
    new Thread(()->{
     try(OutputStream out=getContentResolver().openOutputStream(u,"wt")){
      out.write(data.getBytes(StandardCharsets.UTF_8));
-    }catch(Exception e){notifyUser("保存失败，请检查可用空间");return;}
-    notifyUser("备份已保存");
+    }catch(Exception e){shareError();return;}
+    runOnUiThread(()->{if(!isDestroyed())web.evaluateJavascript("savedToDevice()",null);});
    }).start();
   }
  }

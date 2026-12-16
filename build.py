@@ -19,7 +19,7 @@ if cloud:
     manifest = re.sub(r'android:versionName="[^"]+"', f'android:versionName="0.1.{run_number}"', manifest)
 version = re.search(r'android:versionName="([^"]+)"', manifest)[1]
 html = (here / "index.html").read_text(encoding="utf8")
-for name in ("style.css", "app.js"):
+for name in ("style.css", "spoken.js", "compose.js", "sharing.js", "app.js"):
     html = html.replace("<!--"+name+"-->", (here/name).read_text(encoding="utf8"))
 html = html.replace("TRAIN_ART", base64.b64encode((here/"rail.svg").read_bytes()).decode())
 html = html.replace("__VERSION__", version)
@@ -42,7 +42,7 @@ with tempfile.TemporaryDirectory(prefix="tripbook-") as d, contextlib.chdir(d):
     shutil.copyfile(output / "index.html", "assets/index.html")
     run(tools/f"aapt2{ext}", "compile", "--dir", "res", "-o", "res.zip")
     run(tools/f"aapt2{ext}", "link", "-I", jar, "--manifest", "AndroidManifest.xml", "-A", "assets", "-o", "base.apk", "res.zip")
-    run("javac", "--release", "8", "-encoding", "UTF-8", "-classpath", jar, "-d", "classes", here/"Main.java")
+    run("javac", "--release", "8", "-encoding", "UTF-8", "-classpath", jar, "-d", "classes", here/"Main.java", here/"Updates.java", here/"Shares.java")
     run("java", "-cp", tools/"lib/d8.jar", "com.android.tools.r8.D8", "--min-api", "26", "--lib", jar, *sorted(Path("classes").rglob("*.class")))
     with zipfile.ZipFile("base.apk","a",compression=zipfile.ZIP_DEFLATED) as z:
         z.write("classes.dex")
