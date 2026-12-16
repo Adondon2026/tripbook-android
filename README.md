@@ -1,6 +1,15 @@
-# 差旅记账本 0.1 试用版
+# 差旅记账本
 
-将 [差旅记账本.apk](./dist/差旅记账本.apk) 传到自己的 Android 手机，在文件管理器中打开安装。支持 Android 8 起的系统，需使用较新的 Android System WebView。若手机禁止安装外部应用，请使用[浏览器试用页](./dist/index.html)。两者各自独立保存，均不包含历史账本。
+[下载最新 Android 版](https://github.com/Adondon2026/tripbook-android/releases/latest) · [查看自动构建](https://github.com/Adondon2026/tripbook-android/actions/workflows/release.yml)
+
+用有权访问私有仓库的 GitHub 账号登录手机浏览器。在最新发布页的 Assets 中下载 tripbook-v开头的 APK。打开后选择更新，保留旧应用。支持 Android 8 起的系统，需要较新的 Android System WebView。
+
+自 v0.1.1 起，点右上角「设置与备份」中的「查看最新版本」可打开发布页。升级前建议导出备份。手机若提示签名不兼容，请先核对安装来源，避免卸载导致账本丢失。
+
+## 如何收到升级提醒
+
+- 在 GitHub 仓库右上角选 Watch → Custom → Releases，按[官方通知说明](https://docs.github.com/en/subscriptions-and-notifications/get-started/configuring-notifications)设置接收方式。
+- 如需定期自动检查，可将仓库添加到 [Obtainium](https://github.com/ImranR98/Obtainium)。私有仓库需要单独授权。只在自己的设备上配置仅限本仓库、Contents 只读的细粒度凭据。参考[来源设置](https://wiki.obtainium.imranr.dev/sources/)和[GitHub Release 权限](https://docs.github.com/en/rest/releases/releases)。是否需要点击确认安装由设备和安装器决定。
 
 ## 从一笔支出开始
 
@@ -15,4 +24,8 @@
 
 ## 构建
 
-Windows 环境使用 Python 3.13、JDK、Android SDK Build Tools 35.0.0 和平台 android-36.1。运行 `python -X utf8 build.py` 编译 APK 与单文件网页。Android 壳加载随包离线页面，数据在应用私有存储中。仅供个人测试，使用本机 .android 目录中的独立测试签名。保留密钥供覆盖安装使用。运行 `python -X utf8 smoke.py` 用 Playwright Chromium 验证试用流程。
+推送应用代码到 main 后，GitHub Actions 会执行网页交互测试、构建、签名、核对签名证书及校验和，最后在私有 Releases 发布 APK 与 SHA256SUMS。只改 Markdown 不发版。也可在 Actions 的 Android release 工作流手动运行。版本名为 0.1.运行序号，Android 版本号为运行序号加一。请保持工作流文件名，避免重置序号。
+
+签名只使用 TRIPBOOK_SIGNING_KEY 和 TRIPBOOK_SIGNING_PASSWORD 两个仓库 Secrets。仅授予受信任人员写权限，推送前检查构建脚本与工作流。保留电脑原签名密钥的安全备份，不能从仓库源码恢复密钥。
+
+本机使用 Python 3.13、JDK、Android SDK Build Tools 35.0.0 和平台 android-36.1。执行 `python -X utf8 build.py --preview` 生成独立网页 dist/index.html。去掉 --preview 可使用本机原签名生成测试 APK。使用 `python -X utf8 smoke.py` 运行 Playwright Chromium 测试。正式试用请以 Releases 的 APK 为准。
