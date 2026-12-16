@@ -1,0 +1,86 @@
+"""Offline demo checks. Run after build.py, with Playwright Chromium installed."""
+from pathlib import Path
+import json
+from playwright.sync_api import sync_playwright,expect
+
+with sync_playwright() as pw:
+    browser=pw.chromium.launch()
+    p=browser.new_page(viewport={"width":375,"height":810})
+    errors=[]
+    p.on("pageerror",lambda e: errors.append(str(e)))
+    p.set_default_timeout(3500)
+    p.goto((Path(__file__).parent/'dist/index.html').resolve().as_uri())
+    def op(s):
+        p.locator('[data-op="'+s+'"]:visible').first.click()
+    def submit():
+        p.locator('dialog form button.primary').last.click()
+    def quick(s):
+        p.fill("#line",s)
+        p.locator("#submitQuick").click()
+    def bal(s):
+        expect(p.locator(".big")).to_have_text("¥"+s)
+    op("opening")
+    p.fill("[name=opening]","5000")
+    submit()
+    bal("5,000.00")
+    quick("移动硬盘 838 元 可以报销")
+    bal("4,162.00")
+    p.reload()
+    bal("4,162.00")
+    p.locator(".item").first.click()
+    p.select_option("[name=mode]","已收回")
+    p.once('dialog',lambda d:d.accept())
+    submit()
+    bal("5,000.00")
+    quick("打车 36.5 个人垫付")
+    bal("5,000.00")
+    expect(p.locator(".item").first).to_contain_text("个人垫付")
+    op("undo")
+    quick("打车 36.5")
+    bal("4,963.50")
+    quick("打车 36.5")
+    p.once('dialog',lambda d:d.dismiss())
+    submit()
+    expect(p.locator("dialog")).to_be_visible()
+    op("close")
+    quick("酒店 120 元 住宿 330 元")
+    expect(p.locator("dialog")).to_be_visible()
+    op("close")
+    p.fill("#line","软件订阅 186 不报销")
+    op("details")
+    with p.expect_file_chooser() as chooser:op("attachIn")
+    chooser.value.set_files({"name":"sample.pdf","mimeType":"application/pdf","buffer":b"%PDF-1.5"})
+    expect(p.locator("#receipt")).to_contain_text("sample.pdf")
+    submit()
+    bal("4,777.50")
+    op("tab:1")
+    op("tripEdit")
+    p.fill('[name=name]',"苏州")
+    p.fill('[name=start]',"2026-12-18")
+    for day,amt in [(18,500),(19,600),(20,750)]:
+        p.fill('[name=end]',f'2026-12-{day}')
+        p.locator('[name=end]').dispatch_event("change")
+        expect(p.locator('#estimate')).to_contain_text(str(amt))
+    submit()
+    expect(p.locator(".item")).to_contain_text("750.00")
+    op("tab:2")
+    expect(p.locator("main")).to_contain_text("186.00")
+    op("settings")
+    with p.expect_download() as download:op("backup")
+    raw=download.value.path().read_bytes()
+    assert len(json.loads(raw)["items"])==3
+    p.evaluate('localStorage.clear()')
+    p.reload()
+    op("settings")
+    p.once('dialog',lambda d:d.accept())
+    with p.expect_file_chooser() as chooser:op('restore')
+    chooser.value.set_files({"name":"test.json","mimeType":"application/json","buffer":raw})
+    bal("4,777.50")
+    for width in (320,390,768):
+        p.set_viewport_size({"width":width,"height":780})
+        for tab in ("0","1","2"):
+            op("tab:"+tab)
+            assert p.evaluate("document.documentElement.scrollWidth<=innerWidth")
+    assert not errors,errors
+    print("Mobile smoke test passed")
+    browser.close()
