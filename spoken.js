@@ -73,27 +73,21 @@ function entryDefaults(key){
  try{
   const saved=JSON.parse(localStorage.getItem(key))
   for(const k of Object.keys(allowed))if(allowed[k].includes(saved?.[k]))prefs[k]=saved[k]
-  if(typeof saved?.trip==='string'&&/^\w{0,32}$/.test(saved.trip)&&typeof saved.until==='string'){
-   prefs.trip=saved.trip;prefs.until=saved.until
-  }
+  if(typeof saved?.trip==='string'&&/^\w{0,32}$/.test(saved.trip))prefs.trip=saved.trip
  }catch{}
  function persist(){try{localStorage.setItem(key,JSON.stringify(prefs))}catch{}}
- function pick(k,value,trips=[],today=''){
+ function pick(k,value,trips=[]){
   if(k==='trip'){
-   const t=trips.find(t=>t.id===value)
-   if(value&&!(t&&t.start<=today&&today<=t.end))return
-   prefs.trip=value;prefs.until=t?.end||today
+   if(value&&!trips.some(t=>t.id===value))return
+   prefs.trip=value
   }else if(allowed[k]?.includes(value))prefs[k]=value
   else if(k==='mode'&&value==='已收回')delete prefs.mode
   else return
   persist()
  }
- function read(trips=[],today=''){
-  if(prefs.trip!==undefined){
-   const t=trips.find(t=>t.id===prefs.trip)
-   if(prefs.trip?!(t&&t.start<=today&&today<=t.end&&today<=prefs.until):today!==prefs.until){
-    delete prefs.trip;delete prefs.until;persist()
-   }
+ function read(trips=[]){
+  if(prefs.trip&&!trips.some(t=>t.id===prefs.trip)){
+   delete prefs.trip;persist()
   }
   return {...prefs}
  }
@@ -112,8 +106,7 @@ function parseLine(raw,trips,today,fixed='',defaults={}){
  const cat=[/硬盘|设备|耗材|打印|文具|纸|配件/,/订阅|会员|软件|充值|服务器|\bAI\b/i,/taxi|train|车|机票|交通|航班|地铁|滴滴|公交|高铁|打的|过路|停车|加油/i,/住宿|酒店|宾馆|房费/,/餐|饭|茶|咖啡|外卖|吃|早餐|夜宵/].findIndex(re=>re.test(name))
  const named=matchTrip(s,trips,'0000-00-00','')
  if(!fixed&&!named.trip&&!named.ambiguous&&!/日常|不归行程/.test(s)&&defaults.trip!==undefined){
-  const t=trips.find(t=>t.id===defaults.trip)
-  if(defaults.trip===''?today===defaults.until:t&&t.start<=day&&day<=t.end&&t.start<=today&&today<=t.end&&today<=defaults.until){
+  if(defaults.trip===''||trips.some(t=>t.id===defaults.trip)){
    link.trip=defaults.trip;link.ambiguous=false
   }
  }

@@ -45,15 +45,19 @@ function showUpdate(){
   toggle.setAttribute('aria-checked',String(status.auto))
   const main=$('#updateMain')
   main.disabled=status.busy
-  main.textContent=status.busy?'正在同步…':status.latest?'安装 '+status.latest:'立即检查'
+  main.textContent=status.busy?'检查更新中…':status.latest?'安装 '+status.latest:'立即检查'
   main.dataset.op=status.latest?'install':'checkUpdate'
  }
 }
 function settings(){
- show('设置与备份',btn('shareMenu','导出与分享','primary')+btn('opening','设置初始经费','soft')+
- btn('restore','从完整备份恢复','soft')+
- (native?`<div><div class="row between"><b>自动检查更新</b>${btn('configure','已开启')}</div><p id="updateStatus" role="status"></p></div><div class="grid"><button type="button" class="primary" data-op="checkUpdate" id="updateMain">立即检查</button>${btn('releases','打开发布页','soft')}</div>`:'')+
- '<p>当前版本 v__VERSION__ · 账本只保存在本机，卸载或清除数据前请先导出完整备份。</p><details><summary>使用提示</summary><p>用输入法说「苏州调研打车27块6」。可直接修改金额和行程。点记录补票、改报销进度。每笔可附 4 MB 以内图片或 PDF，安卓试用版建议附件和记录总计不超过 12 MB。</p></details>')
+ const option=(op,icon,title)=>btn(op,ico(icon)+'<span class="grow">'+title+'</span>'+ico('next'),'setting')
+ show('设置与备份',
+  '<section class="settings-group">'+option('opening','pay','初始经费')+option('shareMenu','up','导出与分享')+option('restore','file','从完整备份恢复')+'</section>'+
+  '<p>账本和凭证只保存在本机，换机或卸载前请先备份。</p>'+
+  (native?`<section class="settings-group"><div class="row between"><b>自动检查更新</b>${btn('configure','已开启')}</div>
+  <p id="updateStatus" role="status"></p>
+  <div class="grid"><button type="button" class="primary" data-op="checkUpdate" id="updateMain">立即检查</button>${btn('releases','打开发布页','soft')}</div></section>`:'')+
+  '<details><summary>使用提示</summary><p>直接输入「苏州调研打车27块6」。点记到可长期选择行程或日常。点流水展开，再点编辑记录补票或更正。每笔支持一张 4 MB 以内的图片或 PDF。建议账目和附件合计不超过 12 MB。</p></details><p>差旅记账本 v__VERSION__</p>')
  showUpdate()
 }
 async function shareMenu(){

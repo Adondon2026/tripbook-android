@@ -99,7 +99,7 @@ public final class Main extends Activity {
    });
   }
  }
- void notifyUser(String s){runOnUiThread(()->Toast.makeText(this,s,Toast.LENGTH_LONG).show());}
+ void notifyUser(String s){runOnUiThread(()->Toast.makeText(this,s,Toast.LENGTH_SHORT).show());}
  @Override protected void onActivityResult(int code,int result,Intent i){
   super.onActivityResult(code,result,i);
   Uri u=result==RESULT_OK&&i!=null?i.getData():null;

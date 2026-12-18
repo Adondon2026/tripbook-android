@@ -43,5 +43,32 @@ assert.equal(parse('公交 12').mode,'待判断')
 prefs.pick('trip','',trips,today)
 assert.equal(parse('打印 22').trip,'')
 assert.equal(parse('北京 打印 22').trip,'b')
-assert.equal(prefs.read(trips,'2026-06-03').trip,undefined)
+assert.equal(prefs.read(trips,'2026-06-03').trip,'')
+prefs.pick('trip','a',trips)
+assert.equal(parse('打印 22').trip,'a')
+assert.equal(parse('北京 打印 22').trip,'b')
+assert.equal(parse('日常 打印 22').trip,'')
+assert.equal(parse('昨天 打车 22').trip,'a')
+assert.equal(prefs.read(trips.filter(t=>t.id!=='a')).trip,undefined)
 console.log('Manual defaults tests passed')
+
+const {balances,calc,createSession,ledgerList}=require('./ledger.js')
+const sample={opening:500000,trips,items:['待判断','待报销','等回款','不报销','已收回'].map((mode,i)=>({
+ mode,type:'支出',name:String(i),cat:'交通',trip:i<3?'a':'',day:'2025-01-01',
+ value:[2700,14200,42000,39900,800][i],payer:i===1?'个人垫付':'经费支付'}))}
+assert.deepEqual(ledgerList(sample,'','全部').counts,[5,1,1,1])
+assert.deepEqual(ledgerList(sample,'a','待报销').counts,[3,1,1,1])
+assert.equal(ledgerList(sample,'a','待报销').entries[0].value,14200)
+assert.equal(ledgerList(sample,'a','等回款').total,58900)
+const s=balances(sample)
+assert.deepEqual([s.available,s.mine,s.out,s.paid,s.gross],[415400,14200,42000,84600,99600])
+assert.equal(s.paid,s.out+s.nonclaim+s.uncertain)
+for(const [days,amount] of [[1,50000],[2,60000],[3,75000],[4,100000]]){
+ assert.equal(calc({start:'2026-01-01',end:'2026-01-0'+days}),amount)
+}
+const session=createSession()
+session.select('等回款');session.navigate(1,'a');session.select('待判断');session.navigate(0)
+assert.equal(session.stage,'等回款')
+session.navigate(1,'a');assert.equal(session.stage,'待判断')
+session.navigate(1,'b');assert.equal(session.stage,'全部')
+console.log('Ledger domain and session tests passed')

@@ -28,6 +28,8 @@ with sync_playwright() as pw:
     p.reload()
     bal("4,162.00")
     p.locator(".item").first.click()
+    expect(p.locator('.facts:visible')).to_contain_text('移动硬盘')
+    p.locator('.facts:visible button').click()
     p.locator("dialog [data-pick=mode]").click()
     p.locator("dialog .pick-item",has_text="已收回").click()
     p.once('dialog',lambda d:d.accept())
@@ -87,7 +89,7 @@ with sync_playwright() as pw:
     p.click("#submitQuick")
     bal("4,721.35")
     op("tab:1")
-    p.locator(".item").first.click()
+    expect(p.locator("header h1")).to_have_text('苏州')
     expect(p.locator(".item")).to_have_count(2)
     expect(p.locator(".big")).to_have_text("¥56.15")
     op("tab:2")
@@ -166,6 +168,128 @@ with sync_playwright() as pw:
     op('expand')
     op("forgetDefaults")
     value("payer","经费支付");value("cat","其他")
+    # Persist a future and a past trip even when neither is active today.
+    op("clearDraft")
+    op("tab:1")
+    op("tripEdit")
+    p.fill("dialog [name=name]","杭州交流")
+    p.fill("[name=start]","2099-01-01")
+    p.fill("[name=end]","2099-01-02")
+    submit()
+    op("tab:0")
+    def destination(text):
+        expect(p.locator('#quick [data-pick=trip] b')).to_have_text(text)
+    destination("杭州交流")
+    p.reload()
+    destination("杭州交流")
+    choose("trip","日常")
+    p.reload()
+    destination("日常")
+    op("tab:1")
+    p.locator(".item",has_text="杭州交流").click()
+    op("tab:0")
+    destination("杭州交流")
+    p.fill("#line","苏州打车23元")
+    destination("苏州")
+    p.click("#submitQuick")
+    destination("杭州交流")
+    expect(p.locator("#notice")).to_be_visible()
+    assert p.evaluate("""()=> {
+        const rect=s=>document.querySelector(s).getBoundingClientRect()
+        return rect('#notice').bottom<=rect('.balance').top &&
+          rect('#notice').right<=rect('#undoLast').left &&
+          rect('.more-btn').bottom<=rect('#line').top
+    }""")
+    expect(p.locator("#notice")).to_be_hidden(timeout=2400)
+    expect(p.locator("#undoLast")).to_be_visible()
+    op("undo")
+    choose("trip","苏州")
+    quick("打印 28元")
+    p.reload()
+    destination("苏州")
+    p.fill("#line","地铁七块")
+    destination("苏州")
+    value("value","7.00")
+    for width in (320,360,390):
+        p.set_viewport_size({"width":width,"height":480})
+        assert p.evaluate("""()=> {
+            const rect=s=>document.querySelector(s).getBoundingClientRect()
+            return rect('.subject').right<rect('.price').left &&
+              rect('.subject').top===rect('.price').top &&
+              rect('.more-btn').bottom<=rect('.amount-row').top &&
+              rect('#line').bottom<=innerHeight && rect('#line').top>rect('.price').bottom
+        }""")
+    op("clearDraft")
+    p.set_viewport_size({"width":390,"height":810})
+    op("tab:1")
+    p.locator(".item",has_text="苏州").click()
+    p.locator('[data-op^="tripEdit:"]').click()
+    p.once('dialog',lambda d:d.accept())
+    p.locator('[data-op^="removeTrip:"]').click()
+    op("tab:0")
+    destination("日常")
+    # Reference scenario: one ledger, four exclusive stages, two independent scopes.
+    p.evaluate("""()=>{
+        const trip={id:'aa',name:'苏州调研与技术交流',start:'2025-05-01',end:'2025-05-02'}
+        const items=['待判断','待报销','等回款','不报销'].map((mode,i)=>({
+          id:'b'+i,mode,type:'支出',name:['资料打印','高铁票','住宿费','移动硬盘'][i],
+          trip:i===3?'':'aa',cat:['设备耗材','交通','住宿','设备耗材'][i],
+          day:'2025-05-02',value:[2700,14200,42000,39900][i],payer:i===1?'个人垫付':'经费支付',file:null
+        }))
+        book=store.write({version:1,opening:500000,trips:[trip],items})
+        quickDefaults.clear();ui.reset();drafts.clear();draw()
+    }""")
+    bal('4,154.00')
+    def stage(key,count):
+        p.locator('.segments input[value="'+key+'"]').click()
+        expect(p.locator('.segments input:checked')).to_have_value(key)
+        expect(p.locator('#records .entry')).to_have_count(count)
+    expected={'全部':4,'待判断':1,'待报销':1,'等回款':1}
+    for first in expected:
+        for second in expected:
+            stage(first,expected[first]);stage(second,expected[second])
+    stage('待判断',1)
+    p.fill('#line','地铁 8元 不报销')
+    op('tab:2');op('tab:0')
+    expect(p.locator('#line')).to_have_value('地铁 8元 不报销')
+    expect(p.locator('.segments input:checked')).to_have_value('待判断')
+    p.click('#submitQuick')
+    expect(p.locator('#notice')).to_contain_text('全部')
+    expect(p.locator('.segments input:checked')).to_have_value('待判断')
+    p.click('#quick [data-pick=trip]')
+    assert p.evaluate("""()=>Array.from(document.querySelectorAll('#quick .pick-item')).every(el=>{
+        const r=el.getBoundingClientRect()
+        return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))
+    })""")
+    p.locator('#quick .pick-item',has_text='苏州调研').click()
+    op('item:b0');op('edit:b0')
+    p.click('dialog [data-pick=mode]')
+    p.locator('dialog .pick-item',has_text='待报销').click()
+    submit()
+    expect(p.locator('.segments input:checked')).to_have_value('待判断')
+    expect(p.locator('.empty')).to_contain_text('没有待判断')
+    op('undo')
+    expect(p.locator('.segments input:checked')).to_have_value('待判断')
+    expect(p.locator('#records .entry')).to_have_count(1)
+    op('tab:1');op('trip:aa')
+    stage('等回款',1)
+    op('tab:0')
+    expect(p.locator('.segments input:checked')).to_have_value('待判断')
+    op('tab:1')
+    expect(p.locator('.segments input:checked')).to_have_value('等回款')
+    stage('全部',3)
+    op('tab:0')
+    stage('全部',5)
+    p.evaluate("""()=>{
+      const many=Array.from({length:108},(_,i)=>({...book.items[1],id:(1000+i).toString(16),name:'事项'+i}))
+      book=store.write({...book,items:[...many,...book.items]});draw()
+    }""")
+    p.locator('main').evaluate('(el)=>el.scrollTop=500')
+    op('tab:2');op('tab:0')
+    assert p.locator('main').evaluate('(el)=>el.scrollTop')==500
+    for width in (320,360,390,768):
+        p.set_viewport_size({'width':width,'height':760})
+        assert p.evaluate("""()=>Array.from(document.querySelectorAll('.segments label')).every(b=>b.scrollWidth<=b.clientWidth+1)""")
     assert not errors,errors
     print("Mobile smoke test passed")
     browser.close()
