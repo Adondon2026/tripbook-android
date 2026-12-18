@@ -1,6 +1,8 @@
 // A separate draft for the global ledger and for each open trip.
 const drafts=new Map()
+const quickDefaults=entryDefaults('tripbook.quick.defaults.v1')
 function compose(){
+ $('#quick')?.closePicker(false)
  const dock=$('#dock')
  dock.hidden=tab===2||tab===1&&!tripID
  dock.innerHTML=''
@@ -9,24 +11,31 @@ function compose(){
  if(!drafts.has(scope))drafts.set(scope,{raw:'',edit:{},file:null,more:false})
  const d=drafts.get(scope)
  dock.innerHTML=`<form id="quick">
- <div class="review-line" hidden>
- <div class="row between"><label class="price">¥<input name="value" aria-label="金额" inputmode="decimal" placeholder="金额" autocomplete="off"></label>
- <input name="name" aria-label="事项" maxlength="120" placeholder="事项" class="grow">
- ${btn('expand','更多','link')}</div>
+ <div class="review-line">
  ${fields({trip:'',type:'支出',mode:'待判断',payer:payers[0],cat:'其他',day:day()},!!tripID)}
+ <div class="row between amount-row">
+ <input name="name" aria-label="事项" maxlength="120" placeholder="事项" class="grow">
+ <label class="price">¥<input name="value" aria-label="金额" inputmode="decimal" placeholder="金额" autocomplete="off"></label>
+ ${btn('expand','更多','link')}</div>
  <div class="extras" id="fileLabel"></div>
+ <button type="button" class="link" data-op="forgetDefaults" hidden>清除记账偏好</button>
  <div class="problem" role="status"></div></div>
  <div class="composer"><input aria-label="记账内容" id="line" maxlength="120" enterkeyhint="done" autocomplete="off" placeholder="${tripID?'本行程，如打车 27块6':'如苏州打车 27块6'}" value="${h(d.raw)}">${btn('clearDraft',ico('close'),'link clear-input','清空草稿')}${btn('attach',ico('clip'),'link','添加凭证')}<button id="submitQuick" class="primary" aria-label="确认记账">记账</button></div></form>`
  const form=$('#quick'),line=$('#line'),controls=form.elements
+ form.querySelector('.spend-fields span').textContent='记到'
  bindChoices(form,choices())
  let checkDuplicate='',composing=false,busy=false
  const get=k=>controls.namedItem(k)
  function refresh(){
-  const parsed=parseLine(d.raw,book.trips,day(),tripID)
   const show=!!(d.raw||d.file||Object.keys(d.edit).length||d.more||d.forced)
-  $('.review-line').hidden=!show
+  form.classList.toggle('idle',!show)
   form.querySelector('.clear-input').hidden=!show
-  if(!show)return
+  const defaults=quickDefaults.read(book.trips,day())
+  if(!show)delete d.defaults
+  else if(!d.defaults)d.defaults=defaults
+  const parsed=parseLine(d.raw,book.trips,day(),tripID,d.defaults||defaults)
+  if(!show)parsed.type='支出'
+  form.querySelector('[data-op=forgetDefaults]').hidden=!d.more||!Object.keys(quickDefaults.read(book.trips,day())).length
   if(parsed.ambiguous&&!tripID)parsed.trip='?'
   if(tripID)parsed.type='支出'
   if(!tripID&&d.edit.trip&&!book.trips.some(t=>t.id===d.edit.trip))delete d.edit.trip
@@ -42,7 +51,7 @@ function compose(){
   $('[data-op=expand]').textContent=d.more?'收起':'更多'
   $('#fileLabel').innerHTML=d.file?btn('clearFile','<span class="cut">'+h(d.file.name)+'</span> ×','link wide'):''
   const problem=!get('value').value?(parsed.issue||'请填写金额'):!get('name').value.trim()?'补充事项即可记账':isSpend&&get('trip')&&['?',null].includes(get('trip').value)?'有多个可能的行程，请选一个或选择日常。':''
-  $('.problem').textContent=busy?'正在读取凭证…':problem
+  $('.problem').textContent=busy?'正在读取凭证…':show?problem:''
  }
  line.onfocus=()=>form.closePicker(false)
  line.oncompositionstart=()=>composing=true
@@ -56,7 +65,22 @@ function compose(){
   }else if(e.target.name)d.edit[e.target.name]=e.target.value
   refresh()
  }
- form.onchange=e=>{if(e.target!==line&&e.target.name){d.edit[e.target.name]=e.target.value;checkDuplicate='';refresh()}}
+ form.onchange=e=>{
+  if(e.target===line||!e.target.name)return
+  const {name,value}=e.target
+  d.edit[name]=value
+  if(e.target.type==='hidden'){
+   quickDefaults.pick(name,value,book.trips,day())
+   if(name==='trip'&&!d.raw&&!d.file&&quickDefaults.read(book.trips,day()).trip===value)delete d.edit.trip
+  }
+  checkDuplicate='';refresh()
+ }
+ actions.forgetDefaults=()=>{
+  quickDefaults.clear()
+  for(const draft of drafts.values())delete draft.defaults
+  for(const k of ['trip','mode','cat','payer','type'])delete d.edit[k]
+  checkDuplicate='';refresh();notice('记账偏好已清除')
+ }
  actions.expand=()=>{form.closePicker(false);d.more=!d.more;refresh()}
  actions.clearDraft=()=>{drafts.delete(scope);compose();$('#line').focus()}
  actions.clearFile=()=>{d.file=null;refresh()}
@@ -66,7 +90,7 @@ function compose(){
  })
  form.onsubmit=e=>{
   e.preventDefault()
-  if(composing||busy||form.classList.contains('picking'))return
+  if(composing||busy||form.closePicker())return
   d.forced=true;refresh()
   try{
    const item=Object.fromEntries(new FormData(form))
@@ -88,6 +112,7 @@ function compose(){
    }
    const prev=book
    save({...book,items:[{...item,id:id(),file:d.file},...book.items]})
+   if(tripID)quickDefaults.pick('trip',tripID,book.trips,day())
    undo=prev;filter='';drafts.delete(scope)
    draw()
    const dest=book.trips.find(t=>t.id===item.trip)?.name

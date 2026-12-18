@@ -66,7 +66,40 @@ function matchTrip(text,trips,date,fixed){
  const active=trips.filter(t=>t.start<=date&&date<=t.end)
  return {trip:active.length===1?active[0].id:'',ambiguous:active.length>1}
 }
-function parseLine(raw,trips,today,fixed=''){
+// Keep deliberate choices separate from transactions and from inferred values.
+function entryDefaults(key){
+ const allowed={cat:['设备耗材','软件服务','交通','住宿','餐饮','其他'],payer:['经费支付','个人垫付'],mode:['待判断','待报销','等回款','不报销'],type:['支出','经费拨入','其他收入']}
+ let prefs={}
+ try{
+  const saved=JSON.parse(localStorage.getItem(key))
+  for(const k of Object.keys(allowed))if(allowed[k].includes(saved?.[k]))prefs[k]=saved[k]
+  if(typeof saved?.trip==='string'&&/^\w{0,32}$/.test(saved.trip)&&typeof saved.until==='string'){
+   prefs.trip=saved.trip;prefs.until=saved.until
+  }
+ }catch{}
+ function persist(){try{localStorage.setItem(key,JSON.stringify(prefs))}catch{}}
+ function pick(k,value,trips=[],today=''){
+  if(k==='trip'){
+   const t=trips.find(t=>t.id===value)
+   if(value&&!(t&&t.start<=today&&today<=t.end))return
+   prefs.trip=value;prefs.until=t?.end||today
+  }else if(allowed[k]?.includes(value))prefs[k]=value
+  else if(k==='mode'&&value==='已收回')delete prefs.mode
+  else return
+  persist()
+ }
+ function read(trips=[],today=''){
+  if(prefs.trip!==undefined){
+   const t=trips.find(t=>t.id===prefs.trip)
+   if(prefs.trip?!(t&&t.start<=today&&today<=t.end&&today<=prefs.until):today!==prefs.until){
+    delete prefs.trip;delete prefs.until;persist()
+   }
+  }
+  return {...prefs}
+ }
+ return {pick,read,clear(){prefs={};persist()}}
+}
+function parseLine(raw,trips,today,fixed='',defaults={}){
  const s=raw.normalize('NFKC').trim()
  const date=new Date(today+'T00:00:00Z')
  date.setUTCDate(date.getUTCDate()-(/前天/.test(s)?2:/昨天/.test(s)?1:0))
@@ -75,10 +108,19 @@ function parseLine(raw,trips,today,fixed=''){
  const title=trips.find(t=>t.id===link.trip)?.name
  const cleaned=(title?s.replace(title,' '):s).replace(/([角毛分])钱/g,'$1')
  const amount=spokenAmount(cleaned)
- const name=amount.name.replace(/今天|昨天|前天|刚刚|买了|我垫付|个人垫付|经费支付|自己付|花了|支付了|[¥￥]|准备报销|不能报销|可以报销|不报销|待报销|[,。!！]/g,' ').trim()
+ const name=amount.name.replace(/今天|昨天|前天|刚刚|买了|我垫付|个人垫付|个人支付|经费支付|经费付|用经费|自己付|花了|支付了|[¥￥]|准备报销|不能报销|可以报销|不报销|待报销|待判断|等回款|[,。!！]/g,' ').replace(/\s+/g,' ').trim()
  const cat=[/硬盘|设备|耗材|打印|文具|纸|配件/,/订阅|会员|软件|充值|服务器|\bAI\b/i,/taxi|train|车|机票|交通|航班|地铁|滴滴|公交|高铁|打的|过路|停车|加油/i,/住宿|酒店|宾馆|房费/,/餐|饭|茶|咖啡|外卖|吃|早餐|夜宵/].findIndex(re=>re.test(name))
- const type=/拨入|拨款|导师转入/.test(s)?'经费拨入':/劳务|收入|收款|到账/.test(s)?'其他收入':'支出'
- const mode=/不.*报销|不能报|不报/.test(s)?'不报销':/待报销|可.*报销|准备报销|要报销/.test(s)?'待报销':'待判断'
- return {day,trip:link.trip,ambiguous:link.ambiguous,cat:['设备耗材','软件服务','交通','住宿','餐饮','其他'][cat]||'其他',name,type,mode,payer:/垫付|自己付|个人付/.test(s)?'个人垫付':'经费支付',value:amount.value,issue:amount.issue}
+ const named=matchTrip(s,trips,'0000-00-00','')
+ if(!fixed&&!named.trip&&!named.ambiguous&&!/日常|不归行程/.test(s)&&defaults.trip!==undefined){
+  const t=trips.find(t=>t.id===defaults.trip)
+  if(defaults.trip===''?today===defaults.until:t&&t.start<=day&&day<=t.end&&t.start<=today&&today<=t.end&&today<=defaults.until){
+   link.trip=defaults.trip;link.ambiguous=false
+  }
+ }
+ const payer=/垫付|自己付|个人付|个人支付/.test(s)?'个人垫付':/经费支付|经费付|用经费/.test(s)?'经费支付':''
+ const mode=/待判断|待定/.test(s)?'待判断':/不.*报销|不能报|不报/.test(s)?'不报销':/等回款|待回款/.test(s)?'等回款':/待报销|可.*报销|准备报销|要报销/.test(s)?'待报销':''
+ const expense=fixed||named.trip||named.ambiguous||cat>=0||payer||mode||/买|支出|花了|支付|消费|日常/.test(s)
+ const type=/拨入|拨款|导师转入/.test(s)?'经费拨入':/劳务|收入|收款|到账/.test(s)?'其他收入':expense?'支出':defaults.type||'支出'
+ return {day,trip:link.trip,ambiguous:link.ambiguous,cat:['设备耗材','软件服务','交通','住宿','餐饮','其他'][cat]||defaults.cat||'其他',name,type,mode:mode||defaults.mode||'待判断',payer:payer||defaults.payer||'经费支付',value:amount.value,issue:amount.issue}
 }
-if(typeof module!=='undefined')module.exports={spokenAmount,parseLine,matchTrip}
+if(typeof module!=='undefined')module.exports={spokenAmount,parseLine,matchTrip,entryDefaults}

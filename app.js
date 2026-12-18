@@ -136,12 +136,28 @@ function choiceField(title,key,value,iconName){
 function bindChoices(form,options){
  const panel=form.querySelector('.choices')
  const controls=form.elements
+ const quick=form.id==='quick'
  let current=null
+ function position(){
+  if(!current||!quick)return
+  const r=current.getBoundingClientRect(),list=panel.querySelector('.pick-scroll')
+  const width=Math.min(innerWidth-24,current.dataset.pick==='trip'?340:214)
+  const above=r.top-16,below=innerHeight-r.bottom-16
+  const up=above>=104||above>=below
+  panel.style.width=width+'px'
+  panel.style.left=Math.max(12,Math.min(innerWidth-width-12,r.left+(r.width-width)/2))+'px'
+  list.style.maxHeight=Math.min(300,Math.max(48,(up?above:below)-12))+'px'
+  panel.style.top=(up?r.top-panel.offsetHeight-6:r.bottom+6)+'px'
+ }
+ function outside(e){
+  if(current&&!panel.contains(e.target)&&!current.contains(e.target))close(false)
+ }
  function sync(){
   for(const row of form.querySelectorAll('[data-pick]')){
    const key=row.dataset.pick,value=controls.namedItem(key).value
    const match=options[key].find(o=>o[0]===value)
    row.querySelector('b').textContent=match?.[1]||'选择行程'
+   row.setAttribute('aria-label',row.querySelector('span').textContent+'，'+row.querySelector('b').textContent)
    row.classList.toggle('missing',!match)
   }
  }
@@ -149,6 +165,10 @@ function bindChoices(form,options){
   if(!current)return false
   const was=current
   current=null
+  document.removeEventListener('pointerdown',outside,true)
+  document.removeEventListener('focusin',outside)
+  window.removeEventListener('resize',position)
+  form.closest('#dock')?.removeEventListener('scroll',position)
   form.classList.remove('picking')
   panel.hidden=true;panel.innerHTML=''
   was.setAttribute('aria-expanded','false')
@@ -156,6 +176,8 @@ function bindChoices(form,options){
   return true
  }
  function open(row){
+  if(current===row)return close()
+  close(false)
   const key=row.dataset.pick,control=controls.namedItem(key)
   current=row
   row.setAttribute('aria-expanded','true')
@@ -165,8 +187,17 @@ function bindChoices(form,options){
   <div class="pick-scroll" role="group" aria-label="${title}">${list.map(([v,name,sub],index)=>
    `<button type="button" class="pick-item" data-index="${index}" aria-pressed="${control.value===v}"><span>${h(name)}${sub?`<small>${h(sub)}</small>`:''}</span>${control.value===v?ico('tick'):''}</button>`).join('')}</div>`
   panel.hidden=false
-  form.classList.add('picking')
-  panel.querySelector('.picker-back').onclick=()=>close()
+  if(quick){
+   panel.querySelector('.picker-header').remove()
+   document.addEventListener('pointerdown',outside,true)
+   document.addEventListener('focusin',outside)
+   window.addEventListener('resize',position)
+   form.closest('#dock').addEventListener('scroll',position)
+   position()
+  }else{
+   form.classList.add('picking')
+   panel.querySelector('.picker-back').onclick=()=>close()
+  }
   for(const b of panel.querySelectorAll('[data-index]'))b.onclick=()=>{
    control.value=list[Number(b.dataset.index)][0]
    close()
@@ -175,10 +206,21 @@ function bindChoices(form,options){
   }
   const active=panel.querySelector('[aria-pressed=true]')||panel.querySelector('[data-index]')
   active.focus({preventScroll:true})
-  active.scrollIntoView({block:'nearest'})
+  if(quick){
+   const scroller=panel.querySelector('.pick-scroll')
+   scroller.scrollTop=active.offsetTop-scroller.clientHeight/2+active.offsetHeight/2
+  }else active.scrollIntoView({block:'nearest'})
  }
  for(const row of form.querySelectorAll('[data-pick]'))row.onclick=()=>open(row)
- form.addEventListener('keydown',e=>{if(e.key==='Escape'&&close()){e.preventDefault();e.stopPropagation()}})
+ form.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&close()){e.preventDefault();e.stopPropagation()}
+  if(current&&['ArrowUp','ArrowDown'].includes(e.key)){
+   const buttons=[...panel.querySelectorAll('.pick-item')]
+   const i=buttons.indexOf(document.activeElement)
+   e.preventDefault()
+   buttons[(i+buttons.length+(e.key==='ArrowDown'?1:-1))%buttons.length].focus()
+  }
+ })
  form.closePicker=close
  form.syncChoices=sync
  sync()
@@ -265,6 +307,7 @@ function restore(){pick(true,async f=>{
  validate(b)
  if(confirm('恢复 '+b.items.length+' 条记录和 '+b.trips.length+' 趟行程，将替换本机当前账本。继续吗？')){
   filter=tripID='';drafts.clear();tab=0;commit(b,'备份已恢复')
+  quickDefaults.clear();compose()
  }
 })}
 const actions={

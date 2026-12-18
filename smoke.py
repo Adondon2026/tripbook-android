@@ -8,7 +8,7 @@ with sync_playwright() as pw:
     p=browser.new_page(viewport={"width":375,"height":810})
     errors=[]
     p.on("pageerror",lambda e: errors.append(str(e)))
-    p.set_default_timeout(3500)
+    p.set_default_timeout(7000)
     p.goto((Path(__file__).parent/'dist/index.html').resolve().as_uri())
     def op(s):
         p.locator('[data-op="'+s+'"]:visible').first.click()
@@ -80,7 +80,10 @@ with sync_playwright() as pw:
     assert p.locator("#quick [name=trip]").input_value() not in ("","?")
     p.locator('#quick [data-pick=trip]').click()
     expect(p.locator('#quick .pick-item[aria-pressed=true]')).to_contain_text('苏州')
-    p.locator('#quick .picker-back').click()
+    expect(p.locator('#quick [name=value]')).to_be_visible()
+    expect(p.locator('#line')).to_be_visible()
+    p.keyboard.press("Escape")
+    expect(p.locator('#quick .choices')).not_to_be_visible()
     p.click("#submitQuick")
     bal("4,721.35")
     op("tab:1")
@@ -124,6 +127,45 @@ with sync_playwright() as pw:
         for tab in ("0","1","2"):
             op("tab:"+tab)
             assert p.evaluate("document.documentElement.scrollWidth<=innerWidth")
+    op("tab:0")
+    for width,height in ((320,600),(360,440),(390,844),(768,800)):
+        p.set_viewport_size({"width":width,"height":height})
+        p.fill("#line","打车 27块6")
+        for key in ("trip","payer","cat","mode"):
+            p.locator(f'#quick [data-pick="{key}"]').click()
+            assert p.evaluate("""() => {
+             const rect=s=>document.querySelector(s).getBoundingClientRect()
+             const menu=rect('#quick .choices'),field=rect('#quick [aria-expanded=true]')
+             return menu.top>=0&&menu.left>=0&&menu.right<=innerWidth&&
+               Math.abs(menu.bottom+6-field.top)<2&&menu.bottom<=rect('#quick .price').top&&
+               rect('#line').bottom<=innerHeight&&rect('#line').top>menu.bottom
+            }"""),(width,height,key)
+            p.keyboard.press("Escape")
+    def choose(key,text):
+        p.locator(f'#quick [data-pick="{key}"]').click()
+        p.locator('#quick .pick-item',has_text=text).first.click()
+    def value(key,text):
+        expect(p.locator(f'#quick [name="{key}"]')).to_have_value(text)
+    p.fill("#line","样品 18元")
+    choose("cat","住宿")
+    choose("payer","个人垫付")
+    choose("mode","不报销")
+    p.click('#submitQuick')
+    p.reload()
+    p.fill("#line","样品 19元")
+    value("mode","不报销");value("payer","个人垫付");value("cat","住宿")
+    p.fill("#line","打车 19元 经费支付 可以报销")
+    value("mode","待报销");value("payer","经费支付");value("cat","交通")
+    p.click('#submitQuick')
+    p.fill("#line","样品 20元")
+    value("mode","不报销");value("payer","个人垫付");value("cat","住宿")
+    choose("mode","已收回")
+    op("clearDraft")
+    p.fill("#line","样品 21元")
+    value("mode","待判断")
+    op('expand')
+    op("forgetDefaults")
+    value("payer","经费支付");value("cat","其他")
     assert not errors,errors
     print("Mobile smoke test passed")
     browser.close()

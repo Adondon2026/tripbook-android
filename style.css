@@ -30,7 +30,7 @@ dialog form{margin-top:15px}.note{padding:12px 14px;border-radius:15px;backgroun
 body{--bar:calc(72px + env(safe-area-inset-bottom));--dock:0px}
 main{padding-bottom:calc(var(--bar) + var(--dock) + 22px)}
 nav{height:var(--bar)}
-#dock{position:fixed;left:50%;transform:translateX(-50%);width:min(100%,560px);bottom:var(--bar);z-index:2;padding:10px 12px;background:var(--bg);border-radius:21px 21px 0 0;box-shadow:0 -7px 16px #3e225007;max-height:72dvh;overflow:auto}
+#dock{position:fixed;left:0;right:0;margin:auto;width:min(100%,560px);bottom:var(--bar);z-index:2;padding:10px 12px;background:var(--bg);border-radius:21px 21px 0 0;box-shadow:0 -7px 16px #3e225007;max-height:72dvh;overflow:auto}
 #quick{background:white;border-radius:19px;border:1px solid #e4ddee;box-shadow:0 2px 10px #30235a06}
 #quick:focus-within{border-color:#9072da}
 #quick .composer{margin:0;padding:5px 6px;box-shadow:none;border:0}
@@ -68,8 +68,7 @@ nav{height:var(--bar)}
 .choice-row:active,.pick-item:active{background:var(--soft)}
 .extra-fields label{font-size:14px;justify-content:space-between}
 .extra-fields label input{width:auto;max-width:82%}
-.picking .fields-body,#quick.picking .extras,#quick.picking .problem,#quick.picking .review-line>.row:first-child{display:none}
-#quick.picking .fields{margin:0}
+.picking .fields-body{display:none}
 .picking .choices{border-top:0}
 .picker-header{display:flex;align-items:center;gap:6px;border-bottom:1px solid var(--line)}
 .picker-back{width:44px;color:var(--purple);margin-left:-10px;transform:rotate(180deg)}
@@ -80,7 +79,36 @@ nav{height:var(--bar)}
 .pick-item:focus-visible{outline-offset:-2px}
 .pick-item:last-child{border:0}
 #quick .composer{border-radius:18px}
-#quick.picking .composer{display:none}
+#quick .fields{margin:0}
+#quick .fields-body{border:0}
+#quick .review-line{padding:0 10px}
+#quick .spend-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 2px}
+#quick .spend-fields>:first-child{grid-column:1/-1}
+#quick .choice-row{min-height:48px;gap:5px;padding:5px 3px}
+#quick .spend-fields .choice-row>svg:first-child{display:none}
+#quick .spend-fields>:first-child b{color:var(--purple);text-align:left;margin:0 auto 0 3px}
+#quick .choice-row.missing b{color:var(--orange)}
+#quick .spend-fields>:not(:first-child) span{display:none}
+#quick .spend-fields>:not(:first-child) b{font-size:14px;margin:0;text-align:left;white-space:nowrap}
+#quick .spend-fields>:not(:first-child) .choice-row{gap:1px}
+#quick .choice-row>svg:last-child{transform:rotate(90deg)}
+#quick .choice-row[aria-expanded=true]{background:var(--soft);border-radius:10px}
+#quick .choice-row[aria-expanded=true] svg:last-child{transform:rotate(-90deg)}
+#quick .choices{position:fixed;z-index:5;box-shadow:0 6px 24px #28174a35;background:white;border:1px solid #dbd4f1;padding:5px;border-radius:16px}
+#quick .pick-scroll{position:relative}
+#quick .pick-item{padding:8px 11px;min-height:48px;border:none;font-size:15px}
+#quick.idle .amount-row,#quick.idle .spend-fields>:not(:first-child){display:none}
+#quick .amount-row{min-height:48px}
+#quick .amount-row .link{flex:none}
+#quick .price{width:42%;flex:none}
+#quick input[name=value]{text-align:right}
+#quick .review-line:has(.extra-fields:not([hidden])){overscroll-behavior:contain}
+@media(max-width:365px){
+ #quick .spend-fields>:not(:first-child) b{font-size:13px}
+ #quick .review-line{padding:0 6px}
+ #quick .choice-row>svg:last-child{width:13px}
+ #quick .price input{font-size:18px}
+}
 @media(max-height:550px){.pick-scroll{max-height:52vh}#quick .review-line{padding-top:5px}#quick .choice-row{min-height:44px}#quick .extras{min-height:0}#quick .composer{padding-block:3px}}
 #notice:not([hidden]){bottom:calc(var(--bar) + var(--dock) + 6px);max-height:100px;overflow:auto}
 #quick .link{min-height:34px}
