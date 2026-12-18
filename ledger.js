@@ -72,4 +72,16 @@ function createSession(){
  }
  return state
 }
-if(typeof module!=='undefined')module.exports={ledgerList,balances,createSession,calc,stages,validate,tripSummaries}
+// Recheck the visible scope before making a single atomic snapshot for undo.
+function batchChange(data,trip,stage,ids,key,value){
+ const target=ledgerList(data,trip,stage).entries.filter(x=>ids.has(x.id))
+ if(!target.length||target.length!==ids.size)throw Error('所选记录已变化，请重新选择。')
+ if(key==='delete')return {next:{...data,items:data.items.filter(x=>!ids.has(x.id))},changed:target}
+ const options={trip:['',...data.trips.map(t=>t.id)],mode:modes,payer:payers,cat:cats}
+ if(!Object.hasOwn(options,key)||!options[key].includes(value))throw Error('请选择有效选项。')
+ if(!target.every(spend))throw Error('仅支出可修改此项。')
+ const changed=target.filter(x=>x[key]!==value)
+ const items=data.items.map(x=>ids.has(x.id)&&x[key]!==value?{...x,[key]:value}:x)
+ return {next:{...data,items},changed}
+}
+if(typeof module!=='undefined')module.exports={ledgerList,balances,createSession,calc,stages,validate,tripSummaries,batchChange}

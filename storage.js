@@ -15,7 +15,7 @@ function ledgerStore(bridge){
    try{
     if(bridge){if(!bridge.save(raw))throw Error()}
     else localStorage.setItem(key,raw)
-   }catch(e){throw Error('保存失败，请检查空间或减小附件。原记录和输入已保留。')}
+   }catch(e){throw Error('保存失败，请检查剩余空间。原记录和输入已保留。')}
    return next
   }
  }

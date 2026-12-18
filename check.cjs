@@ -52,7 +52,7 @@ assert.equal(parse('昨天 打车 22').trip,'a')
 assert.equal(prefs.read(trips.filter(t=>t.id!=='a')).trip,undefined)
 console.log('Manual defaults tests passed')
 
-const {balances,calc,createSession,ledgerList}=require('./ledger.js')
+const {balances,calc,createSession,ledgerList,batchChange}=require('./ledger.js')
 const sample={opening:500000,trips,items:['待判断','待报销','等回款','不报销','已收回'].map((mode,i)=>({
  mode,type:'支出',name:String(i),cat:'交通',trip:i<3?'a':'',day:'2025-01-01',
  value:[2700,14200,42000,39900,800][i],payer:i===1?'个人垫付':'经费支付'}))}
@@ -72,3 +72,21 @@ assert.equal(session.stage,'等回款')
 session.navigate(1,'a');assert.equal(session.stage,'待判断')
 session.navigate(1,'b');assert.equal(session.stage,'全部')
 console.log('Ledger domain and session tests passed')
+
+const mixed={...sample,items:sample.items.map((x,i)=>({...x,id:String(i)}))}
+mixed.items.push({...mixed.items[4],type:'其他收入',id:'5'})
+const two=new Set(['0','1'])
+const changed=batchChange(mixed,'a','全部',two,'mode','待报销')
+assert.equal(changed.changed.length,1)
+assert.equal(changed.next.items[0].mode,'待报销')
+assert.equal(mixed.items[0].mode,'待判断')
+assert.equal(changed.next.items[2],mixed.items[2])
+assert.equal(batchChange(mixed,'a','全部',two,'trip','').next.items[0].trip,'')
+assert.equal(batchChange(mixed,'a','全部',two,'delete').next.items.length,4)
+assert.throws(()=>batchChange(mixed,'a','待判断',two,'delete'))
+assert.throws(()=>batchChange(mixed,'a','全部',new Set(['3']),'delete'))
+assert.throws(()=>batchChange(mixed,'','全部',two,'trip','nonexistent'))
+assert.throws(()=>batchChange(mixed,'','全部',new Set(['5','1']),'payer','个人垫付'))
+assert.throws(()=>batchChange(mixed,'','全部',two,'value',500))
+assert.throws(()=>batchChange(mixed,'','全部',new Set(),'delete'))
+console.log('Batch scope and field tests passed')

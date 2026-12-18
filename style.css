@@ -115,7 +115,6 @@ dialog form{margin-top:15px}
 .error:empty{display:none}
 summary{font-size:14px;color:var(--purple);cursor:pointer}
 details p{margin:10px 0}
-img{width:100%;max-height:36vh;object-fit:contain}
 @media(min-width:600px){dialog{margin:auto;border-radius:24px}}
 @media(max-width:360px){
  :root{--gutter:11px}
@@ -155,13 +154,10 @@ img{width:100%;max-height:36vh;object-fit:contain}
 #quick input,#quick select{padding:6px 8px;min-height:36px}
 #quick .review-line{position:relative;padding:0 12px;border-bottom:1px solid var(--line)}
 
-/* full-width rows; a selection temporarily replaces the rows in place */
+/* Choice rows and anchored lists */
 .fields{min-width:0}
 .fields-body,.choices{border-top:1px solid var(--line)}
 
-
-#quick .extras{gap:8px}
-#quick .extras button{font-size:13px;min-height:36px}
 #quick .problem{font-size:13px;color:var(--orange)}
 #quick .problem:not(:empty){padding:3px 0 9px}
 .choice-row,.pick-item,.extra-fields label{display:flex;align-items:center;width:100%;min-height:46px;gap:10px;padding:6px 3px;border-bottom:1px solid var(--line);border-radius:0}
@@ -175,10 +171,6 @@ img{width:100%;max-height:36vh;object-fit:contain}
 .choice-row:active,.pick-item:active{background:var(--soft)}
 .extra-fields label{font-size:14px;justify-content:space-between}
 .extra-fields label input{width:auto;max-width:82%}
-.picking .fields-body{display:none}
-.picking .choices{border-top:0}
-.picker-header{display:flex;align-items:center;gap:6px;border-bottom:1px solid var(--line)}
-.picker-back{width:44px;color:var(--purple);margin-left:-10px;transform:rotate(180deg)}
 .pick-scroll{max-height:min(38vh,310px);overflow:auto;overscroll-behavior:contain;scroll-padding:4px}
 .pick-item{justify-content:space-between;text-align:left;padding:11px 10px;min-height:49px;font-size:16px;overflow-wrap:anywhere}
 .pick-item small{display:block;margin-top:2px;font-size:12px}
@@ -211,9 +203,9 @@ img{width:100%;max-height:36vh;object-fit:contain}
 #quick .choice-row>svg:last-child{transform:rotate(90deg)}
 #quick .choice-row[aria-expanded=true]{background:var(--soft);border-radius:10px}
 #quick .choice-row[aria-expanded=true] svg:last-child{transform:rotate(-90deg)}
-#quick .choices{position:fixed;z-index:5;box-shadow:0 6px 24px #28174a35;background:white;border:1px solid #dbd4f1;padding:5px;border-radius:16px}
-#quick .pick-scroll{position:relative}
-#quick .pick-item{padding:8px 11px;min-height:48px;border:none;font-size:15px}
+.choices{position:fixed;z-index:5;box-shadow:0 6px 24px #28174a35;background:white;border:1px solid #dbd4f1;padding:5px;border-radius:16px}
+.choices .pick-scroll{position:relative}
+.choices .pick-item{padding:8px 11px;min-height:48px;border:none;font-size:15px}
 #quick.idle .amount-row,#quick.idle .spend-fields>:not(:first-child){display:none}
 #quick .amount-row{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:10px;padding:2px 0 10px}
 #quick .amount-row label{background:#f6f5fb;gap:0;padding:7px 10px 3px;border:1px solid transparent;border-radius:12px}
@@ -236,8 +228,7 @@ img{width:100%;max-height:36vh;object-fit:contain}
  #quick .amount-row{gap:6px;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
  #quick .amount-row label{padding-inline:8px}
 }
-@media(max-height:550px){.pick-scroll{max-height:52vh}#quick .choice-row{min-height:44px}#quick .extras{min-height:0}#quick .composer{padding-block:3px}#quick .amount-row{padding-bottom:5px}#quick .more-btn{top:0}}
-
+@media(max-height:550px){.pick-scroll{max-height:52vh}#quick .choice-row{min-height:44px}#quick .composer{padding-block:3px}#quick .amount-row{padding-bottom:5px}#quick .more-btn{top:0}}
 
 #quick .row{gap:5px}
 
@@ -252,3 +243,57 @@ img{width:100%;max-height:36vh;object-fit:contain}
  #dock{max-height:calc(100dvh - 50px);padding-block:2px}
  #quick .review-line:has(.extra-fields:not([hidden])){max-height:calc(100dvh - 112px)}
 }
+/* Editors keep actions in reach even when the keyboard reduces the viewport. */
+.save-row{display:flex;align-items:center;gap:16px}
+.save-row .primary{flex:1}
+.editor[open],.batch-edit[open]{display:flex;flex-direction:column;overflow:visible;padding-block:8px max(14px,env(safe-area-inset-bottom));max-height:96dvh}
+.editor .stack,.batch-edit .stack{display:flex;flex-direction:column;min-height:0;margin-top:8px;gap:12px}
+.edit-body{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;overflow:auto;overscroll-behavior:contain;scrollbar-width:none}
+.edit-body::-webkit-scrollbar{display:none}
+.editor .choice-row,.editor .extra-fields label{min-height:48px;padding-block:0}
+.editor .choice-row b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.editor .grid label:has(input[name=value]){text-align:right}
+.editor .choice-row>svg:last-child{transform:rotate(90deg)}
+.editor .choice-row[aria-expanded=true]{background:var(--soft)}
+.editor input[name=value]{text-align:right;font-weight:650;color:var(--purple)}
+.editor .extra-fields label{border-bottom:0}
+.editor .extra-fields input{padding:2px 4px;min-height:42px;background:white;text-align:right}
+.more-menu{position:relative;flex:none}
+.more-menu summary{display:flex;align-items:center;justify-content:center;min-width:64px;min-height:48px;gap:4px;color:var(--muted);list-style:none}
+.more-menu summary::-webkit-details-marker{display:none}
+.more-menu summary svg{stroke-width:3.6}
+.more-menu[open] summary{border-radius:12px;background:var(--soft);color:var(--purple)}
+.danger{position:absolute;left:0;bottom:calc(100% + 6px);background:white;color:#b12e3f;box-shadow:0 4px 22px #24114f29;border:1px solid var(--line);min-width:140px;z-index:6}
+@media(max-height:535px){
+ .editor[open]{padding-block:2px 8px}
+ .editor .stack{gap:6px;margin:0}
+ .editor .edit-body{gap:6px}
+ .editor .choice-row,.editor .extra-fields label{min-height:43px}
+}
+
+/* Selection is a temporary mode of the current list. */
+.batch-start{min-width:48px}
+.selecting header>:not(.batch-heading),.selecting nav,.selecting #dock,.selecting .facts,.selecting .balance{display:none}
+.selecting .segments{display:none}
+.batch-heading{width:100%;text-align:center}
+.selecting header{height:64px}
+@media(max-width:360px){.batch-start{min-width:40px}header .actions{gap:2px}header:has(#undoLast:not([hidden])) h1{font-size:17px}}
+.batch-heading .link{width:68px;white-space:nowrap}
+.batch-heading .link:first-child{justify-content:flex-start}
+.batch-heading .link:last-child{justify-content:flex-end}
+.batch-heading small{font-size:12px}
+.selecting .tile{background:none;position:relative}
+.selecting .tile svg{display:none}
+.selecting .tile:before{content:"";box-sizing:border-box;width:23px;height:23px;border:1.6px solid #b5aecb;border-radius:50%}
+.selecting [aria-pressed=true] .tile:before{background:var(--purple);border-color:var(--purple)}
+.selecting [aria-pressed=true] .tile:after{content:"";position:absolute;margin-top:-3px;width:10px;height:5px;transform:rotate(-45deg);border:solid white;border-width:0 0 2px 2px}
+.selecting [aria-pressed=true] .grow b{color:var(--purple)}
+#batchBar{flex:none;border-top:1px solid var(--line);background:white;padding:8px 10px max(8px,env(safe-area-inset-bottom));z-index:2}
+#batchBar .row{gap:0}
+#batchBar .row>*{flex:1;min-width:0}
+.batch-field,#batchBar summary{flex-direction:column;gap:4px;min-width:0;font-size:13px;padding:0;color:var(--purple)}
+#batchBar [inert]{opacity:.5}
+#batchBar .danger{left:auto;right:0}
+#batchHint{text-align:center;color:var(--orange);font-size:13px;margin-bottom:6px}
+.batch-edit .pick-scroll{max-height:55dvh}
+.batch-edit [aria-pressed=false] svg{visibility:hidden}

@@ -10,7 +10,7 @@ const paths={
  file:'M5 3h10l4 4v14H5ZM9 11h6m-6 5h6',
  cup:'M4 7h14v7a6 6 0 0 1-6 6h-2a6 6 0 0 1-6-6ZM18 9h2a3 3 0 0 1 0 6h-2M8 2v2m5-2v2',
  up:'M12 20V4m-7 7 7-7 7 7',next:'m9 6 6 6-6 6',
- plus:'M12 5v14M5 12h14',close:'M6 6l12 12M18 6 6 18',clip:'M8 12l7-7a4 4 0 0 1 6 6L11 21a6 6 0 0 1-8-9L14 1M8 12a2 2 0 0 0 3 3l7-7',
+ plus:'M12 5v14M5 12h14',close:'M6 6l12 12M18 6 6 18',trash:'M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7',
  settings:'M3 6h5m4 0h9M3 18h10m4 0h4M8 4h4v4H8zm5 12h4v4h-4z',
  pay:'M3 5h18v14H3ZM3 10h18M7 15h4',car:'M3 16v-5l3-6h12l3 6v5H3ZM4 11h16M6 16v3m12-3v3'
 }
@@ -49,7 +49,8 @@ function commit(next,msg,afterSave){
  book=store.write(next)
  undo=prev
  if(dlg.open)dlg.close()
- rememberPosition()
+ if(batchState)leaveBatch(false)
+ else rememberPosition()
  afterSave?.()
  if(ui.lastTrip&&!book.trips.some(t=>t.id===ui.lastTrip)){
   drafts.delete(ui.lastTrip)
@@ -65,9 +66,11 @@ function go(tab,trip=''){
  draw()
 }
 function backPage(){
+ if(closeMore())return true
  const form=dlg.open?dlg.querySelector('form'):$('#quick')
  if(form?.closePicker?.())return true
  if(dlg.open)dlg.close()
+ else if(batchState)leaveBatch()
  else if($('#quick [data-op=expand][aria-expanded=true]'))actions.expand()
  else if(ui.trip)go(1)
  else if(ui.tab)go(0)
@@ -88,6 +91,7 @@ function draw(){
  $('header').innerHTML=topBar(book,ui)
  $('#undoLast').hidden=!undo
  $('main').innerHTML=ui.tab===2?statsPage(book):ui.tab===1&&!ui.trip?tripPage(book,preferred,today):ledgerPage(book,ui,today)
+ refreshBatchButton()
  $('nav').innerHTML=['账本','行程','统计'].map((label,i)=>`<button data-op="tab:${i}" ${ui.tab===i?'aria-current="page"':''}>${ico(['home','case','chart'][i])}${label}</button>`).join('')
  compose()
  showUpdate()
@@ -100,11 +104,13 @@ $('main').addEventListener('change',e=>{
  ui.select(e.target.value)
  const list=ledgerList(book,ui.trip,ui.stage)
  $('#records').innerHTML=groups(list,ui,day())
+ refreshBatchButton()
  restorePosition()
 })
-function show(title,body,submit,label='保存'){
+function show(title,body,submit,label='保存',more=''){
+ dlg.className=more?'editor':''
  $('#notice').hidden=true
- dlg.innerHTML=`<div class="row between"><h2>${title}</h2>${button('close','close','关闭')}</div><form class="stack">${body}<div class="error" role="alert"></div>${submit?`<button class="primary">${label}</button>`:''}</form>`
+ dlg.innerHTML=`<div class="row between"><h2>${title}</h2>${button('close','close','关闭')}</div><form class="stack">${more?'<div class="edit-body">'+body+'</div>':body}<div class="error" role="alert"></div>${submit?`<div class="save-row">${more}<button class="primary">${label}</button></div>`:''}</form>`
  if(!dlg.open)dlg.showModal()
  dlg.scrollTop=0
  $('dialog form').onsubmit=e=>{
@@ -115,8 +121,8 @@ function show(title,body,submit,label='保存'){
 function fail(err){
  if(dlg.open){$('.error').textContent=err.message;$('.error').scrollIntoView({block:'nearest'})}
  else{
-  const problem=$('#quick .problem')
-  if(problem)problem.textContent=err.message
+  const problem=batchState?$('#batchHint'):$('#quick .problem')
+  if(problem){problem.hidden=false;problem.textContent=err.message}
   else{const error=document.createElement('p');error.className='error';error.textContent=err.message;$('header').after(error);error.scrollIntoView({block:'nearest'})}
  }
 }
@@ -129,14 +135,14 @@ function choiceField(title,key,value,iconName){
 function bindChoices(form,options){
  const panel=form.querySelector('.choices')
  const controls=form.elements
- const quick=form.id==='quick'
+ const scroller=form.querySelector('.edit-body')||form.closest('#dock')
  let current=null
  function position(){
-  if(!current||!quick)return
+  if(!current)return
   const r=current.getBoundingClientRect(),list=panel.querySelector('.pick-scroll')
   const width=Math.min(innerWidth-24,current.dataset.pick==='trip'?340:214)
   const above=r.top-16,below=innerHeight-r.bottom-16
-  const up=above>=104||above>=below
+  const up=form.id==='quick'?above>=104||above>=below:above>=below
   panel.style.width=width+'px'
   panel.style.left=Math.max(12,Math.min(innerWidth-width-12,r.left+(r.width-width)/2))+'px'
   list.style.maxHeight=Math.min(300,Math.max(48,(up?above:below)-12))+'px'
@@ -161,8 +167,7 @@ function bindChoices(form,options){
   document.removeEventListener('pointerdown',outside,true)
   document.removeEventListener('focusin',outside)
   window.removeEventListener('resize',position)
-  form.closest('#dock')?.removeEventListener('scroll',position)
-  form.classList.remove('picking')
+  scroller.removeEventListener('scroll',position)
   panel.hidden=true;panel.innerHTML=''
   was.setAttribute('aria-expanded','false')
   if(focus)was.focus({preventScroll:true})
@@ -176,21 +181,14 @@ function bindChoices(form,options){
   row.setAttribute('aria-expanded','true')
   const list=options[key]
   const title=row.querySelector('span').textContent
-  panel.innerHTML=`<div class="picker-header"><button type="button" aria-label="返回" class="picker-back">${ico('next')}</button><b>选择${title}</b></div>
-  <div class="pick-scroll" role="group" aria-label="${title}">${list.map(([v,name,sub],index)=>
+  panel.innerHTML=`<div class="pick-scroll" role="group" aria-label="${title}">${list.map(([v,name,sub],index)=>
    `<button type="button" class="pick-item" data-index="${index}" aria-pressed="${control.value===v}"><span>${h(name)}${sub?`<small>${h(sub)}</small>`:''}</span>${control.value===v?ico('tick'):''}</button>`).join('')}</div>`
   panel.hidden=false
-  if(quick){
-   panel.querySelector('.picker-header').remove()
-   document.addEventListener('pointerdown',outside,true)
-   document.addEventListener('focusin',outside)
-   window.addEventListener('resize',position)
-   form.closest('#dock').addEventListener('scroll',position)
-   position()
-  }else{
-   form.classList.add('picking')
-   panel.querySelector('.picker-back').onclick=()=>close()
-  }
+  document.addEventListener('pointerdown',outside,true)
+  document.addEventListener('focusin',outside)
+  window.addEventListener('resize',position)
+  scroller.addEventListener('scroll',position)
+  position()
   for(const b of panel.querySelectorAll('[data-index]'))b.onclick=()=>{
    control.value=list[Number(b.dataset.index)][0]
    close()
@@ -199,10 +197,8 @@ function bindChoices(form,options){
   }
   const active=panel.querySelector('[aria-pressed=true]')||panel.querySelector('[data-index]')
   active.focus({preventScroll:true})
-  if(quick){
-   const scroller=panel.querySelector('.pick-scroll')
-   scroller.scrollTop=active.offsetTop-scroller.clientHeight/2+active.offsetHeight/2
-  }else active.scrollIntoView({block:'nearest'})
+  const listBody=panel.querySelector('.pick-scroll')
+  listBody.scrollTop=active.offsetTop-listBody.clientHeight/2+active.offsetHeight/2
  }
  for(const row of form.querySelectorAll('[data-pick]'))row.onclick=()=>open(row)
  form.addEventListener('keydown',e=>{
@@ -245,57 +241,41 @@ function opening(){
  show('初始经费','<p>填写开始记账前可用的经费。之后收到的拨款单独记为「经费拨入」。</p>'+field('期初可用金额（元）','opening',book.opening==null?'':book.opening/100,'text','inputmode="decimal"'),v=>commit({...book,opening:amount(v.opening,true)},'已更新初始经费'))
 }
 function tripEdit(t){
- show(t?'编辑行程':'新行程',field('目的地或事项','name',t?.name||'','text','placeholder="例如，苏州调研"')+'<div class="grid">'+field('出发','start',t?.start||day(),'date')+field('返回','end',t?.end||day(),'date')+'</div><p id="estimate"></p>'+(t?btn('removeTrip:'+t.id,'删除行程','link warn'):''),v=>{
+ show(t?'编辑行程':'新行程',field('目的地或事项','name',t?.name||'','text','placeholder="例如，苏州调研"')+'<div class="grid">'+field('出发','start',t?.start||day(),'date')+field('返回','end',t?.end||day(),'date')+'</div><p id="estimate"></p>',v=>{
   if(!v.name.trim()||v.end<v.start)throw Error('请填写行程名称，返回日期不能早于出发。')
   const tr={...v,name:v.name.trim(),id:t?.id||id()}
   commit({...book,trips:[tr,...book.trips.filter(a=>a.id!==tr.id)]},t?'行程已保存':'已记住 · '+tr.name,()=>{
    if(!t)quickDefaults.pick('trip',tr.id,book.trips)
   })
- })
+ },t?'保存修改':'保存',t?moreMenu('removeTrip:'+t.id,'删除行程'):'')
  const start=$('[name=start]'),end=$('[name=end]')
  function update(){const val=calc({start:start.value,end:end.value});$('#estimate').textContent=val>0?'预计补贴 '+money(val):'请检查日期'}
  start.onchange=()=>{if(end.value<start.value)end.value=start.value;update()};end.onchange=update;update()
 }
-function entry(old){
- const x=old
- let file=x.file||null
+function entry(x){
  show('编辑记录',
- '<div class="grid">'+field('事项','name',x.name)+field('金额（元）','value',x.value/100,'text','inputmode="decimal"')+'</div>'+fields(x)+'<p id="impact" class="note"></p><div id="receipt"></div>'+btn('remove:'+x.id,'删除记录','link warn'),v=>{
-   const item={...v,id:x.id,value:amount(v.value),name:v.name.trim(),file}
+ '<div class="grid">'+field('事项','name',x.name)+field('金额（元）','value',(x.value/100).toFixed(2),'text','inputmode="decimal"')+'</div>'+fields(x),v=>{
+   const item={...x,...v,value:amount(v.value),name:v.name.trim()}
    if(!item.name)throw Error('请填入事项。')
    if(item.type!=='支出')Object.assign(item,{mode:'不报销',payer:payers[0],trip:'',cat:'其他'})
    const others=book.items.filter(a=>a.id!==x.id)
    if(others.some(a=>a.value===item.value&&a.type===item.type&&a.day===item.day&&a.name===item.name)&&!confirm('当天有同名同额记录。确定是另一笔吗？'))return
-   if(spend(item)&&item.mode==='已收回'&&old.mode!=='已收回'&&!confirm('已核实银行到账并'+(personal(item)?'收回个人垫付':'将款项回补经费')+'？'))return
-
-   commit({...book,items:[item,...others]},'修改已保存')
-
- },'保存修改')
+   if(spend(item)&&item.mode==='已收回'&&x.mode!=='已收回'&&!confirm('已核实银行到账并'+(personal(item)?'收回个人垫付':'将款项回补经费')+'？'))return
+   commit({...book,items:book.items.map(a=>a.id===x.id?item:a)},'修改已保存')
+ },'保存修改',moreMenu('remove:'+x.id,'删除记录'))
  const form=$('dialog form')
  bindChoices(form,choices())
- function impact(){
-  const a=Object.fromEntries(new FormData(form))
-  form.querySelector('.spend-fields').hidden=!spend(a)
-  $('#impact').textContent=!spend(a)?a.type==='经费拨入'?'计入经费。已报销回款请更新原支出，避免重复记账。':'收入单列，不计入经费。':personal(a)?'个人垫付，不扣经费。':a.mode==='已收回'?'已收回并回补经费，净支出为零。':'从经费扣除一次，补票时不重复扣款。'
- }
- function receipt(){
-  $('#receipt').innerHTML=file?`${file.url.startsWith('data:image/')?'<img alt="凭证预览" src="'+file.url+'">':''}<div class="row"><small class="grow">${h(file.name)}</small>${btn('detach','移除凭证')}</div>`:btn('attachIn','附一张图片或 PDF','soft wide')
- }
- actions.detach=()=>{file=null;receipt()}
- actions.attachIn=()=>pick(false,async f=>{
-  const result=await readFile(f)
-  if(form.isConnected){file=result;receipt()}
- })
- form.onchange=impact;impact();receipt()
-
+ const refresh=()=>{form.querySelector('.spend-fields').hidden=form.elements.namedItem('type').value!=='支出'}
+ form.onchange=refresh
+ refresh()
 }
-function pick(json,callback){
+function pickBackup(callback){
  const input=$('#pick')
- input.value='';input.accept=json?'.json,application/json':'image/jpeg,image/png,image/webp,application/pdf'
+ input.value='';input.accept='.json,application/json'
  input.onchange=async()=>{try{if(input.files[0])await callback(input.files[0])}catch(e){fail(e)}}
  input.click()
 }
-function restore(){pick(true,async f=>{
+function restore(){pickBackup(async f=>{
  if(f.size>22000000)throw Error('备份过大。')
  let b;try{b=JSON.parse(await f.text())}catch(e){throw Error('无法读取，请使用本应用导出的 JSON 备份。')}
  if(b?.format==='tripbook-changes-v1')throw Error('这是变更文件。恢复整本时请选择名称含 full 或完整的备份。')
@@ -305,7 +285,7 @@ function restore(){pick(true,async f=>{
  }
 })}
 const actions={
- ...sharingActions,
+ ...sharingActions,...batchActions,
  close:()=>dlg.close(),opening,restore,
  releases:()=>native.releases(),
  tab:i=>{
@@ -316,7 +296,7 @@ const actions={
  settings,
  tripEdit:i=>tripEdit(book.trips.find(t=>t.id===i)),
  trip:i=>{if(i)quickDefaults.pick('trip',i,book.trips);go(1,i||'')},
- item:toggleEntry,
+ item:i=>batchState?selectRecord(i):toggleEntry(i),
  edit:i=>entry(book.items.find(x=>x.id===i)),
  undo:()=>{
   if(!undo)return
@@ -329,10 +309,25 @@ const actions={
   }
   draw();notice('已撤销')
  },
- remove:i=>{if(confirm('删除这笔记录和所附凭证？'))commit({...book,items:book.items.filter(x=>x.id!==i)},'记录已删除')},
+ remove:i=>deleteRecords(new Set([i])),
  removeTrip:i=>{if(confirm('删除行程？已记支出将保留在日常。'))commit({...book,trips:book.trips.filter(t=>t.id!==i),items:book.items.map(x=>x.trip===i?{...x,trip:''}:x)},'行程已删除')}
 }
+function moreMenu(op,title){
+ return `<details class="more-menu"><summary aria-label="更多操作">${ico('more')}更多</summary>${btn(op,ico('trash')+title,'danger')}</details>`
+}
+function closeMore(){
+ const menu=$('.more-menu[open]')
+ if(menu)menu.open=false
+ return !!menu
+}
+dlg.addEventListener('close',()=>dlg.querySelector('form')?.closePicker?.(false))
+document.addEventListener('keydown',e=>{
+ if(e.key!=='Escape'||e.defaultPrevented)return
+ if(closeMore())e.preventDefault()
+ else if(!dlg.open&&batchState){e.preventDefault();leaveBatch()}
+})
 document.addEventListener('click',e=>{
+ if(!e.target.closest('.more-menu summary'))closeMore()
  const b=e.target.closest('[data-op]')
  if(!b)return
  const [action,k]=b.dataset.op.split(':')

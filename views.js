@@ -25,7 +25,7 @@ function itemRow(x,byID,trip,expanded){
  </button>
  <div id="info-${x.id}" class="facts" ${expanded?'':'hidden'}>
   <b>${h(x.name)}</b><p>${h(facts.join(' · '))}</p>
-  <div class="row between"><span class="cut">${x.file?h(x.file.name):'未附凭证'}</span>${btn('edit:'+x.id,'编辑记录','link')}</div>
+  <div class="row between"><span class="cut">${x.file?h(x.file.name):''}</span>${btn('edit:'+x.id,'编辑记录','link')}</div>
  </div></article>`
 }
 function groups(list,view,today){
@@ -94,5 +94,5 @@ function topBar(data,view){
  const lead=t?btn('trip',ico('next'),'icon back','全部行程'):`<span class="mark">${ico(['case','case','chart'][view.tab])}</span>`
  const action=view.tab===1?(t?btn('tripEdit:'+t.id,'编辑行程'):btn('tripEdit','＋ 新行程','soft')):button('settings','settings','设置与备份')
  return `<div class="row grow">${lead}<div class="grow"><div role="status" id="notice" hidden></div><h1 class="cut">${title}</h1></div></div>
- <div class="row actions"><button data-op="undo" id="undoLast" class="link" hidden>撤销</button><button class="soft" data-op="install" id="updateNotice" hidden></button>${action}</div>`
+ <div class="row actions"><button data-op="undo" id="undoLast" class="link" hidden>撤销</button><button class="soft" data-op="install" id="updateNotice" hidden></button>${view.tab===0||t?btn('batch','批量','link batch-start'):''}${action}</div>`
 }

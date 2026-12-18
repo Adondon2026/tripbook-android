@@ -19,7 +19,7 @@ if cloud:
     manifest = re.sub(r'android:versionName="[^"]+"', f'android:versionName="0.1.{run_number}"', manifest)
 version = re.search(r'android:versionName="([^"]+)"', manifest)[1]
 html = (here / "index.html").read_text(encoding="utf8")
-for name in ("style.css", "ledger.js", "storage.js", "views.js", "spoken.js", "compose.js", "sharing.js", "app.js"):
+for name in ("style.css", "ledger.js", "storage.js", "views.js", "spoken.js", "compose.js", "sharing.js", "batch.js", "app.js"):
     html = html.replace("<!--"+name+"-->", (here/name).read_text(encoding="utf8"))
 html = html.replace("TRAIN_ART", base64.b64encode((here/"rail.svg").read_bytes()).decode())
 html = html.replace("__VERSION__", version)

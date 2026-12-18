@@ -53,11 +53,11 @@ function settings(){
  const option=(op,icon,title)=>btn(op,ico(icon)+'<span class="grow">'+title+'</span>'+ico('next'),'setting')
  show('设置与备份',
   '<section class="settings-group">'+option('opening','pay','初始经费')+option('shareMenu','up','导出与分享')+option('restore','file','从完整备份恢复')+'</section>'+
-  '<p>账本和凭证只保存在本机，换机或卸载前请先备份。</p>'+
+  '<p>账本只保存在本机，换机或卸载前请先备份。</p>'+
   (native?`<section class="settings-group"><div class="row between"><b>自动检查更新</b>${btn('configure','已开启')}</div>
   <p id="updateStatus" role="status"></p>
   <div class="grid"><button type="button" class="primary" data-op="checkUpdate" id="updateMain">立即检查</button>${btn('releases','打开发布页','soft')}</div></section>`:'')+
-  '<details><summary>使用提示</summary><p>直接输入「苏州调研打车27块6」。点记到可长期选择行程或日常。点流水展开，再点编辑记录补票或更正。每笔支持一张 4 MB 以内的图片或 PDF。建议账目和附件合计不超过 12 MB。</p></details><p>差旅记账本 v__VERSION__</p>')
+  '<details><summary>使用提示</summary><p>直接输入「苏州调研打车27块6」。点记到可长期选择行程或日常。点流水展开后可编辑记录。点「批量」可以一起整理多笔支出。</p></details><p>差旅记账本 v__VERSION__</p>')
  showUpdate()
 }
 async function shareMenu(){
@@ -115,7 +115,7 @@ const sharingActions={
   dlg.close();notice('已记录导出范围，下次只发变更')
  },
  install:()=>{
-  if([...drafts.values()].some(d=>d.raw||d.file||Object.keys(d.edit).length)){
+  if([...drafts.values()].some(d=>d.raw||Object.keys(d.edit).length)){
    notice('请先保存或清空未完成的记账草稿')
    if(dlg.open)dlg.close()
    return
