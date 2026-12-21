@@ -90,3 +90,11 @@ assert.throws(()=>batchChange(mixed,'','全部',new Set(['5','1']),'payer','个�
 assert.throws(()=>batchChange(mixed,'','全部',two,'value',500))
 assert.throws(()=>batchChange(mixed,'','全部',new Set(),'delete'))
 console.log('Batch scope and field tests passed')
+
+const {selectionTotals}=require('./ledger.js')
+const cents=[...mixed.items,{type:'经费拨入',id:'6',value:2760},{type:'支出',id:'7',value:1}]
+assert.deepEqual(selectionTotals(cents,new Set()),{expense:0,income:0})
+assert.deepEqual(selectionTotals(cents,two),{expense:16900,income:0})
+assert.deepEqual(selectionTotals(cents,new Set(['4','5','6','7'])),{expense:801,income:3560})
+assert.deepEqual(selectionTotals(ledgerList(mixed,'a','待判断').entries,two),{expense:2700,income:0})
+console.log('Selected amount tests passed')

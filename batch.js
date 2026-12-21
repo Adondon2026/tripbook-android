@@ -13,11 +13,12 @@ function startBatch(){
  const edge=$('.segments').getBoundingClientRect().bottom
  const firstVisible=[...document.querySelectorAll('#records .item')].find(row=>row.getBoundingClientRect().bottom>edge)
  const scope=book.trips.find(t=>t.id===ui.trip)?.name||'账本'
- batchState={entries,ids:new Set(),income:0}
+ batchState={entries,ids:new Set()}
  const heading=document.createElement('div')
- heading.className='batch-heading row'
- heading.innerHTML=btn('cancelBatch','取消')+
-  `<div class="grow"><h2 id="selectedCount" aria-live="polite"></h2><small class="cut">${h(scope)} · ${ui.stage} ${entries.length} 笔</small></div>`+btn('allBatch','全选')
+ heading.className='batch-heading'
+ heading.innerHTML=`<div class="row">${btn('cancelBatch','取消')}
+  <div class="grow"><h2 id="selectedCount"></h2><small class="cut">${h(scope)} · ${ui.stage} ${entries.length} 笔</small></div>
+  ${btn('allBatch','全选')}</div><div id="selectedTotals" role="status" aria-atomic="true"></div>`
  $('header').append(heading)
  const bar=$('#batchBar')
  bar.innerHTML='<div id="batchHint" role="status" hidden></div><div class="row">'+
@@ -41,13 +42,20 @@ function leaveBatch(redraw=true){
  if(redraw)draw()
 }
 function updateSelection(){
- const {ids,entries,income}=batchState
+ const {ids,entries}=batchState
+ const {expense,income}=selectionTotals(entries,ids)
  $('#selectedCount').textContent='已选 '+ids.size+' 笔'
+ const total=(label,value,cls='')=>`<span>${label} <b class="${cls}">${money(value)}</b></span>`
+ const mixed=expense&&income
+ const totals=$('#selectedTotals')
+ totals.innerHTML=(expense||!income?total(!ids.size?'合计':mixed?'支出':'支出合计',expense):'')+
+  (income?total(mixed?'收入':'收入合计',income,'ok'):'')
+ totals.setAttribute('aria-label',[$('#selectedCount'),...totals.children].map(el=>el.textContent).join('，'))
  $('[data-op=allBatch]').textContent=ids.size===entries.length?'取消全选':'全选'
  for(const b of document.querySelectorAll('.batch-field'))b.disabled=!ids.size||!!income
  const hint=$('#batchHint')
  hint.hidden=!income
- hint.textContent=income?'选中收入时仅可删除':''
+ hint.textContent=income?'仅支出可批量修改':''
  $('#batchBar .more-menu').inert=!ids.size
 }
 function selectRecord(id){
@@ -57,7 +65,6 @@ function selectRecord(id){
  const add=!ids.has(id)
  if(add)ids.add(id)
  else ids.delete(id)
- if(!spend(row))batchState.income+=add?1:-1
  $('[data-op="item:'+id+'"]').setAttribute('aria-pressed',String(add))
  updateSelection()
 }
@@ -65,14 +72,13 @@ function selectAll(){
  const {entries,ids}=batchState
  const add=ids.size!==entries.length
  batchState.ids=new Set(add?entries.map(x=>x.id):[])
- batchState.income=add?entries.filter(x=>!spend(x)).length:0
  for(const row of document.querySelectorAll('#records .item'))row.setAttribute('aria-pressed',String(add))
  updateSelection()
 }
 function editBatch(key){
- const {entries,ids,income}=batchState
- if(!ids.size||income)return
+ const {entries,ids}=batchState
  const options=choices()[key],target=entries.filter(x=>ids.has(x.id))
+ if(!target.length||!target.every(spend))return
  const counts=new Map()
  for(const x of target)counts.set(x[key],(counts.get(x[key])||0)+1)
  const body=options.map(([v,name,sub],i)=>

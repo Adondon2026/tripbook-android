@@ -23,6 +23,16 @@ const check=x=>spend(x)&&x.mode==='待判断'
 
 const stages=['全部',...modes.slice(0,3)]
 const sumOf=(items,test)=>items.reduce((n,x)=>n+(test(x)?x.value:0),0)
+// Sum face values in fen, independent of who paid or whether a claim was settled.
+function selectionTotals(entries,ids){
+ let expense=0,income=0
+ for(const row of entries){
+  if(!ids.has(row.id))continue
+  if(spend(row))expense+=row.value
+  else income+=row.value
+ }
+ return {expense,income}
+}
 const matchesStage=(item,stage)=>stage==='全部'||(spend(item)&&item.mode===stage)
 function ledgerList(data,trip,stage){
  const scoped=trip?data.items.filter(x=>x.trip===trip):data.items
@@ -84,4 +94,4 @@ function batchChange(data,trip,stage,ids,key,value){
  const items=data.items.map(x=>ids.has(x.id)&&x[key]!==value?{...x,[key]:value}:x)
  return {next:{...data,items},changed}
 }
-if(typeof module!=='undefined')module.exports={ledgerList,balances,createSession,calc,stages,validate,tripSummaries,batchChange}
+if(typeof module!=='undefined')module.exports={ledgerList,balances,createSession,calc,stages,validate,tripSummaries,batchChange,selectionTotals}

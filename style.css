@@ -276,7 +276,11 @@ details p{margin:10px 0}
 .selecting header>:not(.batch-heading),.selecting nav,.selecting #dock,.selecting .facts,.selecting .balance{display:none}
 .selecting .segments{display:none}
 .batch-heading{width:100%;text-align:center}
-.selecting header{height:64px}
+.selecting header{height:auto;padding-bottom:0}
+#selectedTotals{display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:2px 20px;margin-top:6px;padding:7px 8px;min-height:44px;background:var(--soft);border-radius:13px;color:#56497b;font-size:13px}
+#selectedTotals span{display:flex;align-items:baseline;gap:6px;white-space:nowrap}
+#selectedTotals b{font-size:18px;color:var(--purple)}
+@media(max-width:360px){#selectedTotals{column-gap:12px}#selectedTotals b{font-size:16px}}
 @media(max-width:360px){.batch-start{min-width:40px}header .actions{gap:2px}header:has(#undoLast:not([hidden])) h1{font-size:17px}}
 .batch-heading .link{width:68px;white-space:nowrap}
 .batch-heading .link:first-child{justify-content:flex-start}
