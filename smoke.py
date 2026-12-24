@@ -401,6 +401,30 @@ with sync_playwright() as pw:
     for width in (320,360,390,768):
         p.set_viewport_size({'width':width,'height':760})
         assert p.evaluate("""()=>Array.from(document.querySelectorAll('.segments label')).every(b=>b.scrollWidth<=b.clientWidth+1)""")
+    # Exercise the WebView bridge with synthetic selections. No attachment or balance leaves the phone.
+    p.add_init_script("""window.Pocket={read:()=>'',save:()=>true,sendLan:data=>window.sent=JSON.parse(data)}""")
+    p.reload()
+    p.evaluate("""()=>{
+        const item={id:'a1',name:'车费',type:'支出',mode:'待判断',value:2760,cat:'交通',payer:'经费支付',day:day(),trip:'',
+          file:{name:'private.png',url:'data:image/png;base64,QQ=='}}
+        book=store.write({...book,items:[item,{...item,id:'a2',name:'其他'}]})
+        draw()
+    }""")
+    op('batch');op('item:a1');p.click('#batchBar summary');op('sendSelected')
+    p.evaluate("""()=>lanReply({ip:'192.168.0.1',offers:[{id:'c1',name:'出差',start:day(),end:day()}]})""")
+    p.check('.receive-list input')
+    submit()
+    sent=p.evaluate('window.sent')
+    assert len(sent['items'])==1 and sent['items'][0]['id']=='a1'
+    assert 'file' not in sent['items'][0] and 'opening' not in sent
+    p.evaluate('lanReply({added:1,updated:0})')
+    op('close')
+    assert p.evaluate("book.trips.length===1&&book.trips[0].name==='出差'")
+    op('settings');op('computer')
+    p.check('.receive-list input')
+    submit()
+    p.evaluate('lanReply({added:0,updated:0})')
+    assert p.evaluate("book.trips.length===1&&book.items.length===2")
     assert not errors,errors
     print("Mobile smoke test passed")
     browser.close()

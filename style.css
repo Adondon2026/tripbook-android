@@ -301,3 +301,9 @@ details p{margin:10px 0}
 #batchHint{text-align:center;color:var(--orange);font-size:13px;margin-bottom:6px}
 .batch-edit .pick-scroll{max-height:55dvh}
 .batch-edit [aria-pressed=false] svg{visibility:hidden}
+#batchBar .send-selected{position:absolute;bottom:calc(100% + 56px);right:0;min-width:140px;box-shadow:0 3px 18px #24114f20;z-index:6}
+.lan-list{max-height:26dvh;overflow:auto}
+.lan-row{display:flex;align-items:center;gap:12px;text-align:left;min-height:56px;border-bottom:1px solid var(--line);font-size:15px;color:var(--ink);overflow-wrap:anywhere}
+.lan-row input{width:20px;min-height:20px;height:20px;flex:none;accent-color:var(--purple)}
+.lan-row small{display:block}
+#lanResult:empty{display:none}

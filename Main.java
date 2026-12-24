@@ -13,6 +13,7 @@ import java.nio.charset.StandardCharsets;
 public final class Main extends Activity {
  private WebView web;
  private Updates updates;
+ private final Lan lan=new Lan();
  private ValueCallback<Uri[]> files;
  private volatile String exporting;
  private static final String HOME="https://book.invalid/index.html";
@@ -78,6 +79,8 @@ public final class Main extends Activity {
  void updateUI(){runOnUiThread(()->{if(!isDestroyed())web.evaluateJavascript("window.showUpdate && showUpdate()",null);});}
  void shareError(){runOnUiThread(()->web.evaluateJavascript("window.shareError && shareError('文件未能分享，请重试')",null));}
  private final class Store {
+  @JavascriptInterface public void scan(){runOnUiThread(()->startActivityForResult(new Intent(Main.this,Scan.class),3));}
+  @JavascriptInterface public void sendLan(String data){lan.exchange(Main.this,null,data);}
   @JavascriptInterface public void share(String data,boolean full){Shares.send(Main.this,data,full);}
   @JavascriptInterface public void releases(){runOnUiThread(()->openPage("https://github.com/"+Updates.REPO+"/releases/latest"));}
   @JavascriptInterface public String updateStatus(){return updates.status();}
@@ -99,9 +102,16 @@ public final class Main extends Activity {
    });
   }
  }
+ void webReply(String json){
+  web.evaluateJavascript("window.lanReply(JSON.parse("+org.json.JSONObject.quote(json)+"))",null);
+ }
  void notifyUser(String s){runOnUiThread(()->Toast.makeText(this,s,Toast.LENGTH_SHORT).show());}
  @Override protected void onActivityResult(int code,int result,Intent i){
   super.onActivityResult(code,result,i);
+  if(code==3){
+   if(result==RESULT_OK&&i!=null)lan.exchange(this,i.getStringExtra("code"),null);
+   return;
+  }
   Uri u=result==RESULT_OK&&i!=null?i.getData():null;
   if(code==1&&files!=null){files.onReceiveValue(u!=null&&"content".equals(u.getScheme())?new Uri[]{u}:null);files=null;}
   if(code==2){

@@ -66,6 +66,7 @@ function go(tab,trip=''){
  draw()
 }
 function backPage(){
+ if(sending)return true
  if(closeMore())return true
  const form=dlg.open?dlg.querySelector('form'):$('#quick')
  if(form?.closePicker?.())return true
@@ -115,7 +116,7 @@ function show(title,body,submit,label='保存',more=''){
  dlg.scrollTop=0
  $('dialog form').onsubmit=e=>{
   e.preventDefault()
-  if(submit)try{submit(Object.fromEntries(new FormData(e.target)))}catch(err){fail(err)}
+  if(submit)try{submit(Object.fromEntries(new FormData(e.target)),e.target)}catch(err){fail(err)}
  }
 }
 function fail(err){
@@ -243,7 +244,7 @@ function opening(){
 function tripEdit(t){
  show(t?'编辑行程':'新行程',field('目的地或事项','name',t?.name||'','text','placeholder="例如，苏州调研"')+'<div class="grid">'+field('出发','start',t?.start||day(),'date')+field('返回','end',t?.end||day(),'date')+'</div><p id="estimate"></p>',v=>{
   if(!v.name.trim()||v.end<v.start)throw Error('请填写行程名称，返回日期不能早于出发。')
-  const tr={...v,name:v.name.trim(),id:t?.id||id()}
+  const tr={...t,...v,name:v.name.trim(),id:t?.id||id()}
   commit({...book,trips:[tr,...book.trips.filter(a=>a.id!==tr.id)]},t?'行程已保存':'已记住 · '+tr.name,()=>{
    if(!t)quickDefaults.pick('trip',tr.id,book.trips)
   })
@@ -285,7 +286,7 @@ function restore(){pickBackup(async f=>{
  }
 })}
 const actions={
- ...sharingActions,...batchActions,
+ ...sharingActions,...batchActions,...lanActions,
  close:()=>dlg.close(),opening,restore,
  releases:()=>native.releases(),
  tab:i=>{
@@ -320,6 +321,7 @@ function closeMore(){
  if(menu)menu.open=false
  return !!menu
 }
+dlg.addEventListener('cancel',e=>{if(sending)e.preventDefault()})
 dlg.addEventListener('close',()=>dlg.querySelector('form')?.closePicker?.(false))
 document.addEventListener('keydown',e=>{
  if(e.key!=='Escape'||e.defaultPrevented)return

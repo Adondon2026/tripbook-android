@@ -24,6 +24,7 @@ function startBatch(){
  bar.innerHTML='<div id="batchHint" role="status" hidden></div><div class="row">'+
   Object.entries(batchFields).map(([key,[name,icon]])=>btn('batchField:'+key,ico(icon)+name,'batch-field')).join('')+
   moreMenu('deleteBatch','删除记录')+'</div>'
+ if(native)bar.querySelector('.more-menu').insertAdjacentHTML('afterbegin',btn('sendSelected','同步到电脑','soft send-selected'))
  bar.hidden=false
  for(const row of document.querySelectorAll('#records .item')){
   row.removeAttribute('aria-expanded')

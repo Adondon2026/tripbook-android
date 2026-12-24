@@ -52,8 +52,8 @@ function showUpdate(){
 function settings(){
  const option=(op,icon,title)=>btn(op,ico(icon)+'<span class="grow">'+title+'</span>'+ico('next'),'setting')
  show('设置与备份',
-  '<section class="settings-group">'+option('opening','pay','初始经费')+option('shareMenu','up','导出与分享')+option('restore','file','从完整备份恢复')+'</section>'+
-  '<p>账本只保存在本机，换机或卸载前请先备份。</p>'+
+  '<section class="settings-group">'+(native?option('computer','case','电脑同步'):'')+option('opening','pay','初始经费')+option('shareMenu','up','导出与分享')+option('restore','file','从完整备份恢复')+'</section>'+
+  '<p>账本保存在本机，换机或卸载前请先备份。</p>'+
   (native?`<section class="settings-group"><div class="row between"><b>自动检查更新</b>${btn('configure','已开启')}</div>
   <p id="updateStatus" role="status"></p>
   <div class="grid"><button type="button" class="primary" data-op="checkUpdate" id="updateMain">立即检查</button>${btn('releases','打开发布页','soft')}</div></section>`:'')+
